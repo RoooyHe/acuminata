@@ -109,6 +109,11 @@ async function runTests() {
     console.log('访问层每日计分');
     const nowTs = Date.now();
     const dayAgo = nowTs - 86400000;
+    const startOfToday = (ts) => {
+      const day = new Date(ts);
+      day.setHours(0, 0, 0, 0);
+      return day.getTime();
+    };
 
     const firstRevisit = computeDailyScore(
       makeRecord({ pinned: 0, score: 0, createdAt: dayAgo, timestamp: dayAgo }),
@@ -118,7 +123,8 @@ async function runTests() {
     assert(firstRevisit.newScore === 1, '首次回访记 1 分');
 
     const sameDay = computeDailyScore(
-      makeRecord({ pinned: 1, score: 5, createdAt: dayAgo, updatedAt: nowTs - 3600000 }),
+      // updatedAt 要是「今天」的：写死 nowTs - 1h 的话，凌晨一点前跑这个测试会跨天。
+      makeRecord({ pinned: 1, score: 5, createdAt: dayAgo, updatedAt: startOfToday(nowTs) + 1000 }),
       nowTs,
     );
     assert(sameDay.newScore === 5, '今天已经回访过就不再加分');
