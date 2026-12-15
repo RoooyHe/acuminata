@@ -16,3 +16,6 @@ status: accepted
 - **Electron 42（Chromium 148）原生支持 HLS**，不引入 hls.js 这类播放器库。
 - **广告是怎么插进来的，规则要按真实站点定**。`EXT-X-MEDIA`（带 URI 的广告轨/字幕轨）是已验证可去的一类；插播广告段（`EXT-X-CUE-OUT`/`CUE-IN`、`EXT-X-DISCONTINUITY` 配对、独立的广告 m3u8）在真实站点上的形状要抓下来再定规则，不能凭猜。
 - **流内广告与页面花活是两回事**：流内在代理里改；页面花活（假播放按钮、浮层广告、强制分享弹窗）按平台写规则，落在适配器里（ADR-0003/0006）。原生播放器的隐藏与挂载规则使用适配器的 `playback.hide` 与 `playback.mount`，格式见 `docs/adapters/template.md`。
+- **站点播放器不一定在主页面里**：MacCMS 的播放器在 iframe（`/static/player/dplayer.html`）里，主页面里没有 `<video>`。接管要在**每个 frame 里**找播放器，接管也在那个 frame 里做。
+- **MSE 播放器的 `<video>` 上只有 `blob:` 地址**：真实的媒体地址在站点自己声明的播放器配置里（MacCMS 标准：`window.MacPlayer.PlayUrl`）。原生播放器要拿这个地址去代理取流，不能拿 `blob:` 地址。
+- **站点播放器自己接的流要拆掉**：`hls.js` 断了会 recover 回来接着拉（还会出声）。拆法由适配器的 `playback.stop` 给（平台规则），见 `docs/adapters/template.md`。

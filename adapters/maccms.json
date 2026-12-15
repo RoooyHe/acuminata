@@ -4,7 +4,11 @@
   "detect": { "pageGlobal": "maccms" },
   "playback": {
     "mount": ["#MacPlayer", ".MacPlayer"],
-    "hide": [".dplayer", ".artplayer", "#MacPlayer > iframe", ".MacPlayer > iframe"]
+    "hide": [".dplayer", ".artplayer", "#MacPlayer > iframe", ".MacPlayer > iframe"],
+    "stop": "dp.hls && dp.hls.destroy()"
+  },
+  "ads": {
+    "hideExternalLinks": true
   },
   "collect": [
     { "field": "keywords", "selector": "meta[name='keywords']", "attr": "content" },

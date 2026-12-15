@@ -133,18 +133,31 @@
 
 适配器不同，管道完全一样。
 
+### `ads`：站点页里的广告
+
+站点页是我们承载的，广告是别人的生意。这个块声明「这个平台上的广告长什么样」。
+
+| 字段 | | 说明 |
+|---|---|---|
+| `hideExternalLinks` | | 布尔值。这个平台上的**外链**（链接到别的域名去的那些）就是广告：应用把它们藏起来，并顺手把里面的图片摘掉，图片就不再下载（实测黄色仓库每个作品页约 5MB 的广告图，藏掉后只剩 0.4MB）。 |
+
+不写 `ads` 时，站点页的广告照旧显示。
+
 ### `playback`：原生播放接管
 
 `hide` 与 `mount` 都接受一个 CSS 选择器字符串或字符串数组。`hide` 隐藏每个匹配元素，使用 `visibility` 保留布局。`mount` 是有序备选，第一个匹配元素接收原生视频。原生视频保持原视频的显示矩形、控制条与播放状态。
 
 不写 `playback` 时，程序使用通用接管，把原生视频放在原视频的父元素里。`mount` 全部未命中时也使用这个父元素。声明形状错误或任一选择器无效时，程序忽略整组 `playback`，使用通用接管，并在适配器健康度里报告告警。
 
-MacCMS 使用平台标准播放器作为挂载点，不声明域名：
+`stop` 是一段可选的表达式，在**播放器所在的 frame 里**求值，用途是拆掉站点播放器自己接的流：`hls.js` 之类断了会 recover 回来接着拉，拆掉它原生播放器才是唯一在拉的那份。表达式不要删掉播放器的容器（原生播放器要挂在里面），拆不掉也不影响接管。
+
+MacCMS 使用平台标准播放器作为挂载点，不声明域名。MacCMS 的播放器在 iframe 里，用的是 `hls.js`（`<video>` 上只有 `blob:` 地址，真实地址在 `window.MacPlayer.PlayUrl`）：
 
 ```json
 "playback": {
   "mount": ["#MacPlayer", ".MacPlayer"],
-  "hide": [".dplayer", ".artplayer", "#MacPlayer > iframe", ".MacPlayer > iframe"]
+  "hide": [".dplayer", ".artplayer", "#MacPlayer > iframe", ".MacPlayer > iframe"],
+  "stop": "dp.hls && dp.hls.destroy()"
 }
 ```
 

@@ -1,7 +1,9 @@
 const { WebContentsView, Menu, session } = require("electron");
 const { randomUUID } = require("crypto");
+const path = require("path");
 const { collectPage, detectBySignature } = require("./shared/page-collect");
 const { detectNativePlayer, takeoverNativePlayer } = require("./shared/native-player");
+const { hidePageAds } = require("./shared/page-ads");
 const { extractDomain, matchSite } = require("./shared/site-match");
 const { createMediaProxy, proxyUrl, SCOPE_APP } = require("./media-proxy");
 
@@ -28,6 +30,13 @@ function normalizeAddress(input) {
     throw new Error("只支持 HTTP 或 HTTPS 地址");
   }
   return url.href;
+}
+
+/** 一个页面里的所有 frame（主 frame 在最前）。站点的播放器常在 iframe 里。 */
+function frameTree(frame, out = []) {
+  out.push(frame);
+  for (const child of frame.frames || []) frameTree(child, out);
+  return out;
 }
 
 function isWebAddress(url) {
@@ -98,7 +107,10 @@ function createBrowser({
     if (!pending || !isLive(tab)) return;
     tab.pendingMedia = null;
     clearTimeout(pending.timer);
-    pending.resolve({ src: media.src, pageUrl: tab.contents.getURL() });
+    pending.resolve({
+      src: media.mediaUrl || media.src,
+      pageUrl: tab.contents.getURL(),
+    });
   }
 
   function layout() {
@@ -198,6 +210,30 @@ function createBrowser({
     });
   }
 
+  /** 按适配器的规则把站点页里的广告藏起来（页面 DOM 一就绪就做，别让广告先亮出来）。 */
+  async function hideAds(tab) {
+    let adapter = null;
+    try {
+      const adapters = getAdapters() || [];
+      const expr = `(${collectPage.toString()})([])`;
+      const page = await tab.contents.executeJavaScript(expr, true);
+      adapter = detectBySignature(page.pageSignature, adapters);
+    } catch (e) {
+      adapter = null;
+    }
+    const rules = adapter && adapter.ads;
+    if (!rules || !isLive(tab)) return;
+    const expr = `(${hidePageAds.toString()})(${JSON.stringify(rules)})`;
+    try {
+      const result = await tab.contents.executeJavaScript(expr, true);
+      if (result && result.hidden) {
+        console.log(`[Browser] hid ${result.hidden} ad links`);
+      }
+    } catch (e) {
+      // 页面正在导航就等下一次。
+    }
+  }
+
   async function takeover(tab) {
     const generation = ++tab.takeoverGeneration;
     let adapter = null;
@@ -210,17 +246,36 @@ function createBrowser({
       adapter = null;
     }
     while (isLive(tab) && generation === tab.takeoverGeneration) {
-      const detectExpr = `(${detectNativePlayer.toString()})(${!!tab.pendingMedia})`;
-      const media = await tab.contents.executeJavaScript(detectExpr, true);
-      if (!isLive(tab) || generation !== tab.takeoverGeneration) return false;
-      if (media && media.src) {
+      // 站点播放器常常在 iframe 里（MacCMS 的 dplayer.html），主页面里没有 <video>。
+      // 导航途中 render frame 可能已经没了，取不到就等下一轮。
+      let frames = [];
+      try {
+        frames = frameTree(tab.contents.mainFrame);
+      } catch (e) {
+        frames = [];
+      }
+      for (const frame of frames) {
+        const detectExpr = `(${detectNativePlayer.toString()})(${!!tab.pendingMedia})`;
+        let media = null;
+        try {
+          media = await frame.executeJavaScript(detectExpr, true);
+        } catch (e) {
+          continue;
+        }
+        if (!isLive(tab) || generation !== tab.takeoverGeneration) return false;
+        if (!media || !media.src) continue;
         const request = {
           ...media,
-          nativeSrc: proxyUrl(media.src, "segment", SCOPE_APP, tab.mediaKey),
+          nativeSrc: proxyUrl(media.mediaUrl || media.src, "segment", SCOPE_APP, tab.mediaKey),
           playback: adapter && adapter.playback,
         };
         const expr = `(${takeoverNativePlayer.toString()})(${JSON.stringify(request)})`;
-        const result = await tab.contents.executeJavaScript(expr, true);
+        let result = null;
+        try {
+          result = await frame.executeJavaScript(expr, true);
+        } catch (e) {
+          result = null;
+        }
         if (!isLive(tab) || generation !== tab.takeoverGeneration) return false;
         if (result && result.ok) {
           if (result.warning && adapter && adapter.file) {
@@ -264,7 +319,10 @@ function createBrowser({
       webPreferences: {
         partition: PARTITION,
         sandbox: true,
-        contextIsolation: true,
+        // 站点页的预加载要在页面自己的世界里给秒级定时器加速（跳过播放门的倒计时），
+        // 所以这个页面不用隔离世界。预加载里没有密钥、没有 Node 能力（sandbox 仍然开着）。
+        contextIsolation: false,
+        preload: path.join(__dirname, "site-preload.js"),
         nodeIntegration: false,
         webviewTag: false,
       },
@@ -320,12 +378,17 @@ function createBrowser({
       if (!isLive(tab)) return;
       notifyStateChange();
       startPageWork(tab);
+      hideAds(tab).catch((e) => console.error("[Browser] hide ads failed:", e));
     });
     contents.on("page-title-updated", () => {
       if (isLive(tab)) notifyStateChange();
     });
     contents.on("did-start-loading", () => {
       if (isLive(tab)) notifyStateChange();
+    });
+    contents.on("dom-ready", () => {
+      if (!isLive(tab)) return;
+      hideAds(tab).catch((e) => console.error("[Browser] hide ads failed:", e));
     });
     contents.on("did-stop-loading", () => {
       if (isLive(tab)) notifyStateChange();

@@ -17,6 +17,8 @@ registerMediaScheme();
 app.commandLine.appendSwitch("disable-background-media-suspend");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
+// 隐藏/被遮挡的窗口里 Chromium 会把定时器压到一秒一次；播放门的倒计时靠秒级定时器。
+app.commandLine.appendSwitch("disable-background-timer-throttling");
 
 async function checkScenario(sitePage, requests, scenario) {
   const failures = [];
@@ -165,6 +167,132 @@ async function checkScenario(sitePage, requests, scenario) {
   return { failures, after, before };
 }
 
+function frameTree(frame, out = []) {
+  out.push(frame);
+  for (const child of frame.frames || []) frameTree(child, out);
+  return out;
+}
+
+/** 站点播放器所在的 frame（iframe）里的播放器状态。 */
+async function readFramePlayerState(contents) {
+  for (const frame of frameTree(contents.mainFrame)) {
+    if (frame === contents.mainFrame) continue;
+    const state = await frame
+      .executeJavaScript(`(() => {
+        const site = document.querySelector("video");
+        const native = document.querySelector("video[data-acuminata-native-player]");
+        return {
+          hasSite: !!site,
+          siteSrc: site ? site.currentSrc : null,
+          sitePaused: site ? site.paused : null,
+          siteVisibility: site ? getComputedStyle(site).visibility : null,
+          nativeSrc: native ? native.src : null,
+          nativeTime: native ? native.currentTime : null,
+          nativeError: native && native.error ? native.error.message : null,
+          configUrl:
+            window.parent && window.parent.MacPlayer ? window.parent.MacPlayer.PlayUrl : null,
+          hlsDestroyed: window.hlsDestroyed === true,
+        };
+      })()`)
+      .catch(() => null);
+    if (state && state.hasSite) return state;
+  }
+  return null;
+}
+
+/**
+ * 站点播放器在 iframe 里、<video> 上只有 blob: 地址（hls.js 那类 MSE 播放器）、
+ * 真实地址在父页面的播放器配置里——这个形状下也要接管成原生播放器。
+ */
+/** 等站点页真的导航到目标地址（上一个场景的页面还在时不能开始看状态）。 */
+async function waitForNavigation(contents, path) {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    if (contents.getURL().includes(path) && !contents.isLoading()) return true;
+    await sleep(50);
+  }
+  return false;
+}
+
+async function checkFrameScenario(sitePage, scenario) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`${scenario.name}: ${message}`);
+  };
+  sitePage.open(`${scenario.origin}${scenario.path}`);
+  sitePage.view.setBounds({ x: 0, y: 0, width: 1000, height: 700 });
+  const contents = sitePage.webContents;
+  await waitForNavigation(contents, scenario.path);
+  const deadline = Date.now() + 30000;
+  let state = null;
+  while (Date.now() < deadline) {
+    state = await readFramePlayerState(contents);
+    if (state && state.nativeSrc && state.nativeTime > 0) break;
+    await sleep(100);
+  }
+  expect(!!state, "站点播放器所在的 frame 没找到");
+  if (state) {
+    expect(!!state.nativeSrc, "接管后没有原生播放器");
+    expect(state.nativeTime > 0, "原生播放器没有在播放");
+    expect(!state.nativeError, "原生播放器播放出错: " + state.nativeError);
+    expect(state.sitePaused, "站点播放器没有停下");
+    expect(state.siteVisibility === "hidden", "站点播放器仍然可见");
+    expect(state.hlsDestroyed, "适配器的 stop 表达式没有执行");
+    const proxied = state.nativeSrc ? parseProxyUrl(new URL(state.nativeSrc)) : null;
+    expect(
+      proxied &&
+        proxied.scope === "app" &&
+        proxied.upstream === `${scenario.origin}/watch`,
+      "原生播放器没有走 app 作用域的代理拿真实地址: " + state.nativeSrc,
+    );
+  }
+  return { failures, state };
+}
+
+/**
+ * 站点有播放门（倒计时 + aria-disabled）时：倒计时被跳过、门被替用户点开，
+ * 然后照常接管成原生播放器。
+ */
+async function checkGateScenario(sitePage, scenario) {
+  const failures = [];
+  const expect = (condition, message) => {
+    if (!condition) failures.push(`${scenario.name}: ${message}`);
+  };
+  const started = Date.now();
+  sitePage.open(`${scenario.origin}${scenario.path}`);
+  sitePage.view.setBounds({ x: 0, y: 0, width: 1000, height: 700 });
+  const contents = sitePage.webContents;
+  await waitForNavigation(contents, scenario.path);
+  const deadline = Date.now() + 30000;
+  let state = null;
+  while (Date.now() < deadline) {
+    state = await readFramePlayerState(contents);
+    if (state && state.nativeSrc && state.nativeTime > 0) break;
+    await sleep(50);
+  }
+  const elapsed = Date.now() - started;
+  const gateClicked = await contents
+    .executeJavaScript("String(window.gateClicked)")
+    .catch((e) => "ERR " + e.message);
+  expect(gateClicked === "true", `播放门没有被替用户点开（gateClicked=${gateClicked}）`);
+  expect(elapsed < 2500, `倒计时没有被跳过（接管用了 ${elapsed}ms）`);
+  expect(!!state, "站点播放器所在的 frame 没找到");
+  if (state) {
+    expect(!!state.nativeSrc, "接管后没有原生播放器");
+    expect(state.nativeTime > 0, "原生播放器没有在播放");
+    expect(!state.nativeError, "原生播放器播放出错: " + state.nativeError);
+    expect(state.sitePaused, "站点播放器没有停下");
+    const proxied = state.nativeSrc ? parseProxyUrl(new URL(state.nativeSrc)) : null;
+    expect(
+      proxied &&
+        proxied.scope === "app" &&
+        proxied.upstream === `${scenario.origin}/watch`,
+      "原生播放器没有走 app 作用域的代理: " + state.nativeSrc,
+    );
+  }
+  return { failures, state, elapsed };
+}
+
 async function main() {
   await app.whenReady();
   app.on("window-all-closed", () => {});
@@ -220,6 +348,93 @@ async function main() {
               sitePlayer.play();
               recordOriginalPlayback();
             }, ${delay});
+          </script>
+        </body></html>`);
+      return;
+    }
+    if (req.url.startsWith("/gate-player.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html>
+        <html><head></head>
+        <body style="margin: 0">
+          <div id="slot" style="width: 640px; height: 360px; background: #000"></div>
+          <a id="gate" aria-disabled="true" href="javascript:;">请稍候 3</a>
+          <script>
+            var maccms = {};
+            const gate = document.getElementById("gate");
+            let count = 3;
+            const timer = setInterval(() => {
+              count--;
+              gate.innerHTML = "请稍候 " + count;
+              if (count <= 0) {
+                clearInterval(timer);
+                gate.setAttribute("aria-disabled", "false");
+                gate.innerHTML = "▶ 播放";
+              }
+            }, 1000);
+            gate.addEventListener("click", () => {
+              window.gateClicked = true;
+              const frame = document.createElement("iframe");
+              frame.src = "/plain-player.html";
+              frame.style.cssText = "width: 640px; height: 360px; border: 0";
+              document.getElementById("slot").appendChild(frame);
+            });
+          </script>
+        </body></html>`);
+      return;
+    }
+    if (req.url.startsWith("/plain-player.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html>
+        <html><head></head>
+        <body style="margin: 0; background: #000">
+          <video id="site" src="/watch" muted style="width: 640px; height: 360px"></video>
+          <script>document.getElementById("site").play().catch(() => {});</script>
+        </body></html>`);
+      return;
+    }
+    if (req.url.startsWith("/iframe-player.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html>
+        <html><head></head>
+        <body style="margin: 0">
+          <script>var maccms = {};</script>
+          <script>
+            window.MacPlayer = {
+              PlayUrl: "${origin}/watch",
+              FullUrl: "${origin}/watch",
+              JsonUrl: "${origin}/watch",
+              PlayType: "auto",
+            };
+          </script>
+          <iframe id="player" src="/mse-player.html"
+            style="width: 640px; height: 360px; border: 0"></iframe>
+        </body></html>`);
+      return;
+    }
+    if (req.url.startsWith("/mse-player.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html>
+        <html><head></head>
+        <body style="margin: 0; background: #000">
+          <div id="playerCnt"></div>
+          <script>
+            const dp = { hls: { destroy() { window.hlsDestroyed = true; } } };
+            const siteVideo = document.createElement("video");
+            siteVideo.muted = true;
+            siteVideo.style.width = "640px";
+            siteVideo.style.height = "360px";
+            document.getElementById("playerCnt").appendChild(siteVideo);
+            // MSE 播放器：<video> 上只有 blob: 地址，真实地址在父页面的播放器配置里。
+            siteVideo.src = "blob:${origin}/fake-mse-source";
+            // 假装这个 MSE 播放器正在放（接管后才算停下）。
+            let playing = true;
+            Object.defineProperty(siteVideo, "paused", { get: () => !playing });
+            Object.defineProperty(siteVideo, "ended", { value: false });
+            Object.defineProperty(siteVideo, "currentTime", { value: 3 });
+            Object.defineProperty(siteVideo, "readyState", { value: 4 });
+            siteVideo.pause = function () { playing = false; };
+            window.siteVideo = siteVideo;
           </script>
         </body></html>`);
       return;
@@ -345,6 +560,42 @@ async function main() {
     }
   }
 
+  const frameScenario = {
+    name: "iframe + MSE player",
+    path: "/iframe-player.html",
+    adapters: [
+      {
+        file: "maccms.json",
+        detect: { pageGlobal: "maccms" },
+        playback: { hide: [".dplayer"], mount: [], stop: "dp.hls && dp.hls.destroy()" },
+      },
+    ],
+  };
+  adapters = frameScenario.adapters;
+  warnings = [];
+  frameScenario.origin = origin;
+  const frameResult = await checkFrameScenario(sitePage, frameScenario);
+  failures.push(...frameResult.failures);
+  if (!frameResult.failures.length) {
+    console.log("  ✓ iframe + MSE player: native app player took over inside the frame");
+  }
+
+  const gateScenario = {
+    name: "play gate",
+    path: "/gate-player.html",
+    adapters: [],
+  };
+  adapters = gateScenario.adapters;
+  warnings = [];
+  gateScenario.origin = origin;
+  const gateResult = await checkGateScenario(sitePage, gateScenario);
+  failures.push(...gateResult.failures);
+  if (!gateResult.failures.length) {
+    console.log(
+      `  ✓ play gate: gate clicked and native app player took over in ${gateResult.elapsed}ms`,
+    );
+  }
+
   const pending = sitePage.openForMedia(`${origin}/player.html?pending-close=1`);
   const pendingContents = sitePage.webContents;
   sitePage.newTab();
@@ -368,7 +619,7 @@ async function main() {
     return 1;
   }
 
-  console.log("NATIVE TAKEOVER TEST PASSED: generic, adapter hide+mount, and malformed-selector fallback");
+  console.log("NATIVE TAKEOVER TEST PASSED: generic, adapter hide+mount, malformed-selector fallback, iframe + MSE player, and play gate");
   return 0;
 }
 
