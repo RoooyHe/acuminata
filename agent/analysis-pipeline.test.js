@@ -5,8 +5,8 @@
  */
 
 const assert = require("assert");
-const { createAIProviders } = require("./providers");
-const { analysisFromReply, reflectPrompt } = require("./analysis-pipeline");
+const { createAIProviders } = require("providers.ts");
+const { analysisFromReply, reflectPrompt } = require("analysis-pipeline.ts");
 
 function providersReturning(raw) {
   return createAIProviders(
@@ -50,10 +50,7 @@ async function runTests() {
 
   // 4. 反思共用同一条管道：有 JSON 给对象，纯文本给 null（不落库）
   {
-    const parsed = await reflectPrompt(
-      providersReturning('{"insight":"删掉的都太吵"}'),
-      "prompt",
-    );
+    const parsed = await reflectPrompt(providersReturning('{"insight":"删掉的都太吵"}'), "prompt");
     assert.strictEqual(parsed.insight, "删掉的都太吵", "反思拿到 JSON 对象");
 
     const none = await reflectPrompt(providersReturning("一堆没有 JSON 的话"), "prompt");

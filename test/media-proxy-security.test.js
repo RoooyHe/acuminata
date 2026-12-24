@@ -7,7 +7,7 @@ const {
   proxyUrl,
   SCOPE_APP,
   SCOPE_SITE,
-} = require("../media-proxy");
+} = require("../media-proxy.ts");
 
 const tests = [];
 
@@ -52,8 +52,8 @@ const MEDIA_KEY = "test-media-key";
 function mediaProxy(referer, cookieJar) {
   return createMediaProxy({
     session: fakeSession(cookieJar),
-    getMediaKey: (webContentsId) => webContentsId === 1 ? MEDIA_KEY : "",
-    getReferer: (mediaKey) => mediaKey === MEDIA_KEY ? referer : null,
+    getMediaKey: (webContentsId) => (webContentsId === 1 ? MEDIA_KEY : ""),
+    getReferer: (mediaKey) => (mediaKey === MEDIA_KEY ? referer : null),
   });
 }
 
@@ -62,9 +62,7 @@ function mediaRequest(upstream, kind = "file", headers, mediaKey = MEDIA_KEY) {
 }
 
 function playlistSegment(body) {
-  const uri = body
-    .split(/\r?\n/)
-    .find((line) => line && !line.startsWith("#"));
+  const uri = body.split(/\r?\n/).find((line) => line && !line.startsWith("#"));
   return parseProxyUrl(new URL(uri)).upstream;
 }
 
@@ -90,26 +88,46 @@ test("unknown media keys are rejected before DNS, including preflight", async ()
   }
 });
 
-test("redirectMedia routes by requester contents and cancels unknown requesters", async () => {
-  const keys = new Map([[11, "key-a"], [22, "key-b"]]);
+test("redirectMedia routes enhanced tabs, passes ordinary tabs, and cancels unknown requesters", async () => {
+  const keys = new Map([
+    [11, "key-a"],
+    [22, "key-b"],
+  ]);
   const proxy = createMediaProxy({
     session: fakeSession(),
-    getMediaKey: (webContentsId) => keys.get(webContentsId) || "",
-    getReferer: (mediaKey) => mediaKey ? "https://example.com/player" : null,
+    getMediaKey: (webContentsId) => (webContentsId === 33 ? null : keys.get(webContentsId) || ""),
+    getReferer: (mediaKey) => (mediaKey ? "https://example.com/player" : null),
   });
   for (const [webContentsId, mediaKey] of keys) {
-    const result = await new Promise((resolve) => proxy.redirectMedia({
-      url: "https://cdn.example/media/index.m3u8",
-      webContentsId,
-    }, resolve));
+    const result = await new Promise((resolve) =>
+      proxy.redirectMedia(
+        {
+          url: "https://cdn.example/media/index.m3u8",
+          webContentsId,
+        },
+        resolve,
+      ),
+    );
     const parsed = parseProxyUrl(new URL(result.redirectURL));
     assert.strictEqual(parsed.scope, SCOPE_SITE);
     assert.strictEqual(parsed.mediaKey, mediaKey);
   }
-  const cancelled = await new Promise((resolve) => proxy.redirectMedia({
-    url: "https://cdn.example/media/index.m3u8",
-    webContentsId: 999,
-  }, resolve));
+  const ordinary = await new Promise((resolve) =>
+    proxy.redirectMedia(
+      { url: "https://cdn.example/media/index.m3u8", webContentsId: 33 },
+      resolve,
+    ),
+  );
+  assert.deepStrictEqual(ordinary, {});
+  const cancelled = await new Promise((resolve) =>
+    proxy.redirectMedia(
+      {
+        url: "https://cdn.example/media/index.m3u8",
+        webContentsId: 999,
+      },
+      resolve,
+    ),
+  );
   assert.strictEqual(cancelled.cancel, true);
 });
 
@@ -144,9 +162,7 @@ test("a public site Referer cannot fetch a hostname that resolves to loopback", 
     const proxy = mediaProxy("https://93.184.215.14/player.html");
     let blocked = false;
     try {
-      await proxy.handle(
-        mediaRequest(`http://localhost:${server.address().port}/secret.mp4`),
-      );
+      await proxy.handle(mediaRequest(`http://localhost:${server.address().port}/secret.mp4`));
     } catch (error) {
       blocked = true;
     }

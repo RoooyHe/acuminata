@@ -11,7 +11,8 @@ const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { loadAdapters, ADAPTER_DIR } = require("./adapters");
+const { loadAdapters, ADAPTER_DIR } = require("adapters.ts");
+const { capabilityOptions } = require("capabilities.ts");
 
 let passed = 0;
 let failed = 0;
@@ -72,7 +73,10 @@ write(
 
 const both = loadAdapters([ADAPTER_DIR, userDir]);
 ok(both.length === 2, "内置与用户适配器合起来加载");
-ok(both.some((a) => a.file === "user-site.json"), "用户目录里的适配器被加载");
+ok(
+  both.some((a) => a.file === "user-site.json"),
+  "用户目录里的适配器被加载",
+);
 ok(
   both.find((a) => a.file === "maccms.json").name === "MacCMS（用户修改）",
   "同名文件由用户目录覆盖——同一种格式，没有特权路径",
@@ -111,6 +115,40 @@ console.log("\n④ 单个坏文件不连累整批");
 write(dataDir, "another.json", JSON.stringify({ name: "另一个", detect: { pageGlobal: "other" } }));
 const still = loadAdapters(dataDir);
 ok(still.length === 2, "坏 JSON 旁边的合法适配器照样加载");
+
+// ── ⑤ .ata 站点包：能力按需调用 ──
+console.log("\n⑤ .ata 站点包");
+const ataDir = path.join(tmp, "ata");
+write(
+  ataDir,
+  "demo.ata",
+  JSON.stringify({
+    format: "acuminata.ata",
+    version: 1,
+    name: "示例站",
+    sites: ["example.com"],
+    capabilities: [{ id: "rating" }, { id: "adFilter" }],
+  }),
+);
+const ataPackages = loadAdapters(ataDir);
+ok(ataPackages.length === 1, ".ata 包被加载");
+ok(ataPackages[0].format === "ata", "认得出 .ata 格式");
+ok(ataPackages[0].origin === "user", "用户目录里的包标着 user");
+ok(ataPackages[0].capabilities.length === 2, "包里的能力调用被读出来");
+ok(capabilityOptions(ataPackages[0], "rating").position === "left", "能力选项补上了缺省值");
+ok(capabilityOptions(ataPackages[0], "playerTakeover") === null, "没调用的能力没有选项");
+
+// 坏的 .ata：跳过自己，不连累旁边的包
+write(ataDir, "bad.ata", JSON.stringify({ format: "acuminata.ata", version: 1 }));
+ok(loadAdapters(ataDir).length === 1, "坏的 .ata 被跳过");
+
+// 旧格式不授予能力：能力只由 .ata 包授予
+const builtinAdapter = loadAdapters(ADAPTER_DIR)[0];
+ok(capabilityOptions(builtinAdapter, "adFilter") === null, "旧格式的 ads 不再变成广告过滤能力");
+ok(
+  capabilityOptions(builtinAdapter, "playerTakeover") === null,
+  "旧格式的 playback 不再变成播放器接管能力",
+);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 

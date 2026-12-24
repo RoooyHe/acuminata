@@ -2,6 +2,17 @@
   "_note": "按 docs/adapters/template.md 写成，用真实抓下来的页验证（test/fixtures/maccms-*.html）。平台级适配器：采集只依赖签名、URL/属性模式与 meta，不锚 class；播放接管锚在 MacCMS 标准播放器。列表页的 item/封面取法同各自的夹具页。",
   "name": "MacCMS",
   "detect": { "pageGlobal": "maccms" },
+  "mirrors": [
+    [
+      "111.9997hsck.cc",
+      "111.9977hsck.cc",
+      "111.1pck.cc",
+      "222.1qck.cc",
+      "444.1rck.cc",
+      "111.1tck.cc",
+      "111.1vck.cc"
+    ]
+  ],
   "playback": {
     "mount": ["#MacPlayer", ".MacPlayer"],
     "hide": [".dplayer", ".artplayer", "#MacPlayer > iframe", ".MacPlayer > iframe"],

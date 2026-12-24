@@ -1,7 +1,7 @@
 const http = require("http");
 const { app, BrowserWindow } = require("electron");
 const { createBrowser } = require("../site-page");
-const { registerMediaScheme } = require("../media-proxy");
+const { registerMediaScheme } = require("../media-proxy.ts");
 
 // 站点页里的广告：外链就是广告（规则由适配器给）。测试要看到两件事：
 // 1. 外链被藏起来（页面上看不见）；
@@ -57,9 +57,10 @@ async function main() {
     hostWindow,
     getAdapters: () => [
       {
-        file: "maccms.json",
-        detect: { pageGlobal: "maccms" },
-        ads: { hideExternalLinks: true },
+        file: "ads.ata",
+        format: "ata",
+        sites: ["127.0.0.1"],
+        capabilities: [{ id: "adFilter", options: { hideExternalLinks: true } }],
       },
     ],
     getWatchlist: () => [],
@@ -73,7 +74,10 @@ async function main() {
 
   sitePage.open(`${origin}/page.html`);
   sitePage.view.setBounds({ x: 0, y: 0, width: 1000, height: 700 });
-  await sleep(4000);
+  await sleep(3500);
+  await sitePage.webContents.executeJavaScript(`document.getElementById("ads").insertAdjacentHTML(
+    "beforeend", '<a id="late-ad" href="https://ads.example.com/late"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="></a>')`);
+  await sleep(500);
 
   const state = await sitePage.webContents.executeJavaScript(`(() => {
     const visibility = (id) => {
@@ -85,6 +89,7 @@ async function main() {
       .filter((entry) => entry.name.includes("ad-image"))
       .reduce((sum, entry) => sum + (entry.transferSize || 0), 0);
     return {
+      lateAd: visibility("late-ad"),
       adLink: visibility("ad-link"),
       adText: visibility("ad-text"),
       ownLink: visibility("own-link"),
@@ -101,15 +106,10 @@ async function main() {
   expect(state.adLink.endsWith("/none"), "外链横幅广告没有被藏起来: " + state.adLink);
   expect(!state.adText.endsWith("/none"), "纯文字的外链被误藏: " + state.adText);
   expect(!state.ownLink.endsWith("/none"), "站内链接被误藏: " + state.ownLink);
-  expect(
-    state.ownImageLink.endsWith("/none"),
-    "带图的外链没有被藏起来: " + state.ownImageLink,
-  );
+  expect(state.ownImageLink.endsWith("/none"), "带图的外链没有被藏起来: " + state.ownImageLink);
+  expect(state.lateAd.endsWith("/none"), "动态广告未隐藏");
   expect(state.adImageGone, "广告图还在页面上，下载停不下来");
-  expect(
-    state.adImageBytes < AD_IMAGE.length / 8,
-    `广告图还是下载了 ${state.adImageBytes} 字节`,
-  );
+  expect(state.adImageBytes < AD_IMAGE.length / 8, `广告图还是下载了 ${state.adImageBytes} 字节`);
 
   server.close();
   if (failures.length) {

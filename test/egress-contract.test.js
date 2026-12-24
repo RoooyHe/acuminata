@@ -23,7 +23,7 @@ function walk(dir) {
 }
 
 // 1. One provider instance for the whole repo, in main.js only.
-const scanned = [path.join(ROOT, "main.js"), path.join(ROOT, "preload.js")].concat(
+const scanned = [path.join(ROOT, "main.js"), path.join(ROOT, "preload.ts")].concat(
   walk(path.join(ROOT, "agent")).filter((p) => p.endsWith(".js") && !p.endsWith(".test.js")),
 );
 const providerCallers = scanned
@@ -38,12 +38,10 @@ assert.deepStrictEqual(
 
 // 2. Feature-level prompt text is built only in agent/prompts.js; callers pass
 //    the resulting messages to the loop instead of writing role/content inline.
-const dispatcher = read(path.join(ROOT, "agent", "ipc-dispatcher.js"));
+const dispatcher = read(path.join(ROOT, "agent", "ipc-dispatcher.ts"));
 assert.ok(
   !/"role"\s*:/.test(dispatcher),
-  "agent/ipc-dispatcher.js must build model messages via agent/prompts.js, not inline",
+  "agent/ipc-dispatcher.ts must build model messages via agent/prompts.ts, not inline",
 );
 
-console.log(
-  "egress-contract: provider and prompts live only in the desktop",
-);
+console.log("egress-contract: provider and prompts live only in the desktop");

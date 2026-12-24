@@ -9,8 +9,7 @@ ADR-0004 指出「靠 `watchlist.label` 字符串相等来分组镜像」是错�
 一条访问的镜像组 = 适配器 `mirrors` 里包含它的**登记域名**的那一组：
 
 ```json
-{ "detect": { "pageGlobal": "maccms" },
-  "mirrors": [["example.com", "example-mirror.com"]] }
+{ "detect": { "pageGlobal": "maccms" }, "mirrors": [["example.com", "example-mirror.com"]] }
 ```
 
 `mirrors` 是若干域名组，每组是一个站点的原站与镜像。没被声明过的域名自成一组。组内域名即同一个站点。

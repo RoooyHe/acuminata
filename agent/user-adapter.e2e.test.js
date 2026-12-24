@@ -15,9 +15,9 @@ const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { RecordStore } = require("./record-store");
-const { loadAdapters, ADAPTER_DIR } = require("./adapters");
-const { createAdapterHealth, SUSPECT_DROPPED } = require("./adapter-health");
+const { RecordStore } = require("./record-store.ts");
+const { ADAPTER_DIR } = require("./adapters.ts");
+const { createAdapterHealth, SUSPECT_DROPPED } = require("adapter-health.ts");
 
 let passed = 0;
 let failed = 0;
@@ -71,7 +71,10 @@ async function run() {
   console.log("① 加载用户适配器");
   const store = await openStore();
   const adapters = store.getAdapters();
-  ok(adapters.some((a) => a.file === "maccms.json"), "内置 MacCMS 适配器照旧在");
+  ok(
+    adapters.some((a) => a.file === "maccms.json"),
+    "内置 MacCMS 适配器照旧在",
+  );
   const user = adapters.find((a) => a.file === "user-site.json");
   ok(!!user, "用户目录里的适配器被加载");
   ok(adapters.length === 2, "坏 JSON 与 .js 文件被跳过，不影响合法适配器");
@@ -111,10 +114,7 @@ async function run() {
   });
   ok(degraded.action === "insert", "抠不到编号也照常记录，不是丢弃");
   ok(!degraded.keys.some((k) => k.kind === "code"), "没有编号身份键（降级）");
-  ok(
-    store._dbAll("SELECT id FROM records").length === 2,
-    "两条访问一条不少",
-  );
+  ok(store._dbAll("SELECT id FROM records").length === 2, "两条访问一条不少");
 
   // ── ④ 健康度：未见命中的适配器 → 疑似失效 ──
   console.log("\n④ 适配器健康度按适配器记");

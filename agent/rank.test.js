@@ -2,7 +2,7 @@
 // 覆盖 issue #31 的验收：排序结果、理由生成、已访问排除、画像驱动、
 // 以及元数据取不到时的廉价信号兜底（ADR-0008）。
 const assert = require("assert");
-const { rank, buildProfile, candidateKeys, recommendationReason } = require("./rank");
+const { rank, buildProfile, candidateKeys, recommendationReason } = require("rank.ts");
 
 const A = "a".repeat(32);
 const B = "b".repeat(32);
@@ -43,7 +43,11 @@ const cover = (hash) => `https://x/upload/vod/1-1/${hash}.webp`;
     profile,
     { adapters, seenKeys: [`code:${A}`, `cover_hash:${A}`] },
   );
-  assert.deepStrictEqual(rows.map((r) => r.title), ["没看过的乙"], "内容编号命中就排除");
+  assert.deepStrictEqual(
+    rows.map((r) => r.title),
+    ["没看过的乙"],
+    "内容编号命中就排除",
+  );
 
   // 归一化标题命中同样排除（键值已经归一化）。
   const byTitle = rank(
@@ -128,7 +132,11 @@ const cover = (hash) => `https://x/upload/vod/1-1/${hash}.webp`;
     sites: [{ site: "mgtvtv.com", visits: 4 }],
     memories: [
       { type: "preference", key: "tvmao.com", value: "tvmao.com", weight: 0.9 }, // 域名不是内容词
-      { type: "insight", key: "x", value: JSON.stringify({ insight: "偏爱综艺", profileUpdate: "" }) },
+      {
+        type: "insight",
+        key: "x",
+        value: JSON.stringify({ insight: "偏爱综艺", profileUpdate: "" }),
+      },
       { type: "anti_pattern", key: "恐怖片", value: "恐怖片", weight: 1 }, // 排斥过的不进画像
     ],
   });
@@ -137,7 +145,10 @@ const cover = (hash) => `https://x/upload/vod/1-1/${hash}.webp`;
     "作品标题进画像并带分数权重",
   );
   assert.ok(profile.codes.includes(A), "内容编号进画像");
-  assert.ok(profile.keywords.some((k) => k.value === "偏爱综艺"), "记忆里的内容词进画像");
+  assert.ok(
+    profile.keywords.some((k) => k.value === "偏爱综艺"),
+    "记忆里的内容词进画像",
+  );
   assert.ok(!profile.keywords.some((k) => k.value === "tvmao.com"), "域名不当内容词");
   assert.ok(!profile.keywords.some((k) => k.value === "恐怖片"), "排斥过的不进画像");
   assert.deepStrictEqual(profile.sites, [{ value: "mgtvtv.com", weight: 4 }], "站点亲和度进画像");

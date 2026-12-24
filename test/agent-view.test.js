@@ -21,10 +21,7 @@ let view = buildAnalysisView({
 });
 check(view.isError === false, "成功 → 不是错误");
 check(view.profileText === "喜欢深夜看纪录片", "画像文字来自 summary");
-check(
-  (view.tagsHtml.match(/class="badge"/g) || []).length === 2,
-  "每个关键词一个徽章",
-);
+check((view.tagsHtml.match(/class="badge"/g) || []).length === 2, "每个关键词一个徽章");
 check(view.tagsHtml.includes("纪录片") && view.tagsHtml.includes("深夜"), "徽章带出关键词");
 
 // --- 失败：只有一处生成降级 HTML，徽章为空 ---
@@ -41,7 +38,10 @@ check(!view.profileHtml.includes("<script>"), "错误里的标签被转义");
 
 // --- 缺字段不炸（渲染层在数据到之前会先画一次） ---
 view = buildAnalysisView();
-check(view.isError === false && view.profileText === "" && view.tagsHtml === "", "缺结果等同空成功");
+check(
+  view.isError === false && view.profileText === "" && view.tagsHtml === "",
+  "缺结果等同空成功",
+);
 view = buildAnalysisView({ summary: "只有文字" });
 check(view.profileText === "只有文字" && view.tagsHtml === "", "没有关键词就没有徽章");
 
@@ -49,11 +49,9 @@ check(view.profileText === "只有文字" && view.tagsHtml === "", "没有关键
 const sandbox = {};
 vm.createContext(sandbox);
 for (const file of ["utils.js", "agent-view.js"]) {
-  vm.runInContext(
-    fs.readFileSync(path.join(__dirname, "..", "shared", file), "utf8"),
-    sandbox,
-    { filename: file },
-  );
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "shared", file), "utf8"), sandbox, {
+    filename: file,
+  });
 }
 check(
   !!sandbox.agentView && typeof sandbox.agentView.buildAnalysisView === "function",
