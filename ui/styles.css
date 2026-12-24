@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/*
+ * 设计系统：零阴影、无渐变 —— shadcn 组件用到的阴影变量一律置空。
+ * shadcn/ui 的主题变量 → DESIGN.md 的令牌（见下方 @theme inline）。
+ */
+:root {
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+}
+
+/*
+ * shadcn/ui 的主题变量 → DESIGN.md 的令牌。
+ * 设计系统：零阴影、无渐变、4/8 圆角、按钮透明底细边框、冷灰文字。
+ * 所以这里把 shadcn 的 shadow / ring 全部置空（组件里的 shadow-* 类因此不产生阴影）。
+ */
+:root {
+  --background: #000000;
+  --foreground: #ffffff;
+  --muted: #1a1a1a;
+  --muted-fg: #767d88;
+  --border: #27272a;
+  --primary: #ffffff;
+  --primary-fg: #000000;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --radius: 0.5rem;
+}
+
+/*
+ * Tailwind v4 的裸 `border` 默认用 currentColor；设计系统只有一个边框色，
+ * 所以在 base 层把它统一成 --color-border（Card / 分隔线等裸 border 都靠它）。
+ */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+}
+
+/*
+ * 布局与组件样式全部改写成 Tailwind 工具类（见各 .tsx 的 className）。
+ * 这里只留设计令牌与 shadcn 主题映射；`--shadow-*` 置空是为了零阴影。
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: #101115;
+  --color-surface: #101115;
+  --color-chrome: #0b0c0f;
+  --color-silver: #adb4c2;
+  --color-iris: #b6baff;
+  --color-card-foreground: var(--foreground);
+  --color-popover: #15161c;
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-fg);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-fg);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: #ffffff;
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--muted-fg);
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}

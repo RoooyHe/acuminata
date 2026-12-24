@@ -4,12 +4,12 @@
 
 (function (root, factory) {
   const shared =
-    typeof module === "object" && module.exports
-      ? require("./utils")
-      : root.sharedUtils;
+    typeof module === "object" && module.exports ? require("./utils") : root.sharedUtils;
   const api = factory(shared);
   if (typeof module === "object" && module.exports) module.exports = api;
-  else if (root) root.agentView = api;
+  // 页面侧也挂全局：打包器（electron-vite/Vite）把这些文件当 CJS 处理，
+  // 只走 module.exports 分支的话页面就拿不到 window.agentView（ADR-0018）。
+  if (root) root.agentView = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function (shared) {
   const TAG_STYLE =
     "border-color: var(--muted-fg); color: var(--foreground); background: var(--muted); font-size: 12px; padding: 3px 10px;";
@@ -30,10 +30,7 @@
       };
     }
     const tagsHtml = (analysis.keywords || [])
-      .map(
-        (kw) =>
-          `<span class="badge" style="${TAG_STYLE}">${shared.escapeHtml(kw)}</span>`,
-      )
+      .map((kw) => `<span class="badge" style="${TAG_STYLE}">${shared.escapeHtml(kw)}</span>`)
       .join("");
     return {
       isError: false,

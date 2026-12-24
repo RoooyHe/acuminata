@@ -16,11 +16,11 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { parseHTML } = require("linkedom");
-const { coverHash } = require("./identity");
-const { AIQIYI } = require("./annotated-pair.fixture");
+const { coverHash } = require("identity.ts");
+const { AIQIYI } = require("annotated-pair.fixture.ts");
 const { detectBySignature, collectPage } = require("../shared/page-collect");
-const { identityForPage } = require("./adapter");
-const { loadAdapters } = require("./adapters");
+const { identityForPage } = require("adapter.ts");
+const { loadAdapters } = require("adapters.ts");
 
 let passed = 0;
 let failed = 0;

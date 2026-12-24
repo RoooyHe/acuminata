@@ -3,7 +3,7 @@
 // handwritten lists; this test is what keeps them from drifting apart.
 
 const assert = require("assert");
-const { createIPCDispatcher } = require("../agent/ipc-dispatcher");
+const { createIPCDispatcher } = require("../agent/ipc-dispatcher.ts");
 const { loadPreloadRoutes } = require("./preload-routes");
 
 // Compare two channel lists; returns the two one-sided differences.
@@ -17,10 +17,7 @@ function channelDiff(exposed, registered) {
 }
 
 function assertChannelsConsistent(exposed, registered) {
-  const { exposedNotRegistered, registeredNotExposed } = channelDiff(
-    exposed,
-    registered,
-  );
+  const { exposedNotRegistered, registeredNotExposed } = channelDiff(exposed, registered);
   if (exposedNotRegistered.length || registeredNotExposed.length) {
     throw new Error(
       "IPC channel contract violated:\n" +
@@ -33,9 +30,7 @@ function assertChannelsConsistent(exposed, registered) {
 // ── Real lists ───────────────────────────────────────────────────────────────
 
 const { routes } = loadPreloadRoutes();
-const exposedInvokeChannels = routes
-  .filter((r) => r.invoke)
-  .map((r) => r.channel);
+const exposedInvokeChannels = routes.filter((r) => r.invoke).map((r) => r.channel);
 
 const registeredChannels = [];
 // Fake ipcMain: records whatever the real dispatcher registers. Fake store only

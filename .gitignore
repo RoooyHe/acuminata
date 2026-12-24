@@ -4,3 +4,18 @@ extends.zip
 
 node_modules
 
+
+# 构建产物（electron-vite）
+out
+
+# 临时脚本
+.scratch
+
+# electron-builder 产物
+release/
+
+# Playwright 运行产物
+test-results/
+playwright-report/
+
+.pi/

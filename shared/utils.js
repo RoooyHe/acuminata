@@ -6,7 +6,9 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
-  else if (root) root.sharedUtils = api;
+  // 页面侧也挂全局：打包器（electron-vite/Vite）把这些文件当 CJS 处理，
+  // 只走 module.exports 分支的话页面就拿不到 window.sharedUtils（ADR-0018）。
+  if (root) root.sharedUtils = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   /**
    * Escape HTML special characters.
@@ -72,9 +74,7 @@
    * @returns {string}
    */
   function getDomainColor(val, watchlist) {
-    const entry = watchlist.find(
-      (e) => e.domain === val || e.label === val,
-    );
+    const entry = watchlist.find((e) => e.domain === val || e.label === val);
     return entry ? entry.color : "#767d88";
   }
 
@@ -89,7 +89,9 @@
     return (
       (r.title && typeof r.title === "string" && r.title.toLowerCase().includes(lower)) ||
       (r.url && typeof r.url === "string" && r.url.toLowerCase().includes(lower)) ||
-      (r.matchedRule && typeof r.matchedRule === "string" && r.matchedRule.toLowerCase().includes(lower))
+      (r.matchedRule &&
+        typeof r.matchedRule === "string" &&
+        r.matchedRule.toLowerCase().includes(lower))
     );
   }
 

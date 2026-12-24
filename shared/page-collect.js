@@ -135,10 +135,7 @@
   function collectListEntries(listDecl, doc, pageUrl) {
     const root = doc || document;
     const list = listDecl || {};
-    const base =
-      pageUrl ||
-      root.baseURI ||
-      (typeof location !== "undefined" ? location.href : "");
+    const base = pageUrl || root.baseURI || (typeof location !== "undefined" ? location.href : "");
 
     const readAttr = (node, attr) => {
       if (attr === "text") return (node.textContent || "").trim();

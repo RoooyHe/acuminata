@@ -1,7 +1,7 @@
 // Unit tests for adapter health counters (pure logic).
 // Issue #28: 健康度按**适配器**记，未见命中的适配器被标为疑似失效（docs/adr/0003、0006）。
 const assert = require("assert");
-const { createAdapterHealth, SUSPECT_DROPPED } = require("./adapter-health");
+const { createAdapterHealth, SUSPECT_DROPPED } = require("adapter-health.ts");
 
 function check(cond, msg) {
   assert.ok(cond, msg);
@@ -71,10 +71,7 @@ check(
   "认下适配器但解析没产出 → 记一次丢弃（站点改版打失效的那一路）",
 );
 v.noteVisit({ adapter: { file: "a.json" }, parsed: { code: "ABC-123" } }, "a.com");
-check(
-  v.snapshot().find((s) => s.key === "a.json").matched === 1,
-  "解析产出身份字段 → 记一次命中",
-);
+check(v.snapshot().find((s) => s.key === "a.json").matched === 1, "解析产出身份字段 → 记一次命中");
 v.noteVisit({ adapter: { file: "a.json" }, parsed: { edition: "中文字幕" } }, "a.com");
 check(
   v.snapshot().find((s) => s.key === "a.json").dropped === 2,

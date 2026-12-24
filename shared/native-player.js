@@ -25,8 +25,7 @@ function detectNativePlayer(allowPaused = false) {
   const eligible = (video) =>
     !video.hasAttribute("data-acuminata-native-player") && !!mediaUrlFor(video);
   const playing = videos.findIndex(
-    (video) =>
-      eligible(video) && !video.paused && !video.ended && video.currentTime > 0,
+    (video) => eligible(video) && !video.paused && !video.ended && video.currentTime > 0,
   );
   const loaded = allowPaused
     ? videos.findIndex((video) => eligible(video) && video.readyState >= 1)
@@ -44,7 +43,7 @@ function detectNativePlayer(allowPaused = false) {
  * @param {{index:number, src:string, mediaUrl?:string, nativeSrc:string,
  *          playback?:{hide?:string|string[], mount?:string|string[], stop?:string}}} takeover
  */
-function takeoverNativePlayer({ index, src, nativeSrc, playback }) {
+async function takeoverNativePlayer({ index, src, nativeSrc, playback, resume }) {
   const original = document.querySelectorAll("video")[index];
   if (!original || original.currentSrc !== src || !original.parentElement) {
     return { ok: false, warning: "" };
@@ -84,17 +83,27 @@ function takeoverNativePlayer({ index, src, nativeSrc, playback }) {
     }
   }
 
+  const startPosition = original.currentTime;
+  const originalDuration = original.duration;
+  const originalVisibility = original.style.visibility;
+  const originalSrc = original.getAttribute("src");
+  const sources = Array.from(original.querySelectorAll("source"), (source) => [
+    source,
+    source.getAttribute("src"),
+  ]);
+  const hidden = new Map();
   // 站点播放器自己接的流（hls.js 之类）断了会 recover 回来接着拉，先把它拆掉。
   // 表达式由适配器给（平台规则），拆不掉也不影响接管。
-  if (stopScript) {
-    try {
-      eval(stopScript);
-    } catch (e) {
-      /* 站点播放器没这个实例，照旧接管 */
+  function stopOriginal() {
+    if (stopScript) {
+      try {
+        eval(stopScript);
+      } catch (e) {
+        /* 站点播放器没这个实例，照旧接管 */
+      }
     }
   }
 
-  const rect = original.getBoundingClientRect();
   const muted = original.muted;
   const originalParent = original.parentElement;
   let parent = originalParent;
@@ -112,42 +121,113 @@ function takeoverNativePlayer({ index, src, nativeSrc, playback }) {
   if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
 
   // visibility 保留原元素的布局盒；移除 src 后 load 才会真正停止拉流。
-  original.style.visibility = "hidden";
-  original.pause();
-  // 站点播放器万一 recover 回来了，原播放器是哑的，别跟原生播放器一起出声。
-  original.muted = true;
-  original.removeAttribute("src");
-  for (const source of original.querySelectorAll("source")) source.removeAttribute("src");
-  original.load();
-  for (const selector of hideSelectors) {
-    for (const element of document.querySelectorAll(selector)) element.style.visibility = "hidden";
+  function hideOriginal() {
+    original.style.visibility = "hidden";
+    original.pause();
+    // 站点播放器万一 recover 回来了，原播放器是哑的，别跟原生播放器一起出声。
+    original.muted = true;
+    original.removeAttribute("src");
+    for (const source of original.querySelectorAll("source")) source.removeAttribute("src");
+    original.load();
+    for (const selector of hideSelectors) {
+      for (const element of document.querySelectorAll(selector)) {
+        if (!hidden.has(element)) hidden.set(element, element.style.visibility);
+        element.style.visibility = "hidden";
+      }
+    }
   }
 
   const native = document.createElement("video");
   native.setAttribute("data-acuminata-native-player", "");
   native.controls = true;
-  native.autoplay = true;
-  native.muted = muted;
+  native.preload = "auto";
+  native.muted = true;
+  native.style.visibility = "hidden";
   native.playsInline = true;
   native.src = nativeSrc;
   native.style.position = "absolute";
   // 原生播放器摆在原视频的位置上：按矩形算，不按 offset（offset 的参照系
   // 与插入点的定位上下文可能不是同一个）。
-  const mountRect = parent.getBoundingClientRect();
-  native.style.left = `${rect.left - mountRect.left - parent.clientLeft + parent.scrollLeft}px`;
-  native.style.top = `${rect.top - mountRect.top - parent.clientTop + parent.scrollTop}px`;
-  native.style.width = `${rect.width}px`;
-  native.style.height = `${rect.height}px`;
+  // 原播放器只是藏起来，布局盒还在——窗口缩放、页面缩放、布局变化时跟着它走。
+  const sync = () => {
+    if (!native.isConnected || !original.isConnected) return;
+    const r = original.getBoundingClientRect();
+    const m = parent.getBoundingClientRect();
+    native.style.left = `${r.left - m.left - parent.clientLeft + parent.scrollLeft}px`;
+    native.style.top = `${r.top - m.top - parent.clientTop + parent.scrollTop}px`;
+    native.style.width = `${r.width}px`;
+    native.style.height = `${r.height}px`;
+  };
+  sync();
   native.style.zIndex = "1";
   // hide 可以命中挂载点的祖先；显式 visible 防止原生结果被一起藏掉。
-  if (playback !== undefined && !warning) native.style.visibility = "visible";
+
   if (customMount) {
     parent.appendChild(native);
   } else {
     originalParent.insertBefore(native, original.nextSibling);
   }
-  const playing = native.play();
-  if (playing) playing.catch(() => {});
+  sync();
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(sync) : null;
+  if (observer) {
+    observer.observe(original);
+    observer.observe(parent);
+  }
+  window.addEventListener("resize", sync);
+  let timeout;
+  try {
+    await Promise.race([
+      native.play(),
+      new Promise((_, reject) => {
+        // 起播要等媒体代理把清单和头几个分片取回来，代理自己会重试，给它宽一点的时间。
+        timeout = setTimeout(() => reject(new Error("playback timeout")), 20000);
+      }),
+    ]);
+    if (!original.isConnected || original.currentSrc !== src) throw new Error("source changed");
+    const saved = resume && Math.abs(resume.duration - native.duration) <= 2 ? resume.position : 0;
+    const position = saved || Math.max(startPosition, original.currentTime);
+    if (Number.isFinite(native.duration) && position > 0 && position < native.duration) {
+      native.currentTime = position;
+    }
+  } catch {
+    observer?.disconnect();
+    window.removeEventListener("resize", sync);
+    native.remove();
+    return { ok: false, fallback: true };
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  stopOriginal();
+  hideOriginal();
+  native.style.visibility = "visible";
+  native.muted = muted;
+  native.addEventListener(
+    "error",
+    () => {
+      const position = native.currentTime;
+      observer?.disconnect();
+      window.removeEventListener("resize", sync);
+      native.remove();
+      for (const [element, visibility] of hidden) element.style.visibility = visibility;
+      original.style.visibility = originalVisibility;
+      original.muted = muted;
+      if (originalSrc !== null) original.setAttribute("src", originalSrc);
+      for (const [source, value] of sources) if (value !== null) source.setAttribute("src", value);
+      if (/^blob:/i.test(src) && stopScript) original.src = src;
+      original.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (Number.isFinite(originalDuration) && position < original.duration)
+            original.currentTime = position;
+        },
+        { once: true },
+      );
+      original.load();
+      original.play().catch(() => {});
+    },
+    { once: true },
+  );
   return { ok: true, warning };
 }
 

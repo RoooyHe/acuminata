@@ -71,7 +71,10 @@ async function main() {
     backups.length === 1 && fs.readFileSync(path.join(tmpDir, backups[0]), "utf8") === GARBAGE,
     "备份里的内容和坏文件不一致（不该改它）",
   );
-  expect(!fs.existsSync(dbPath), "坏文件还留在原路径上，会被下一次保存直接盖掉");
+  // 现在写立刻落盘：挪走坏文件后会在原路径建一个**新的空库**，
+  // 所以判据是「原路径上不再是那份坏内容」，而不是「文件不存在」。
+  const stillGarbage = fs.existsSync(dbPath) && fs.readFileSync(dbPath, "utf8").startsWith(GARBAGE);
+  expect(!stillGarbage, "坏文件还留在原路径上，会被下一次保存直接盖掉");
   expect(
     toast.includes("数据库文件损坏"),
     "界面没有报告库文件损坏，用户会以为历史是凭空没的：toast = " + JSON.stringify(toast),
@@ -84,12 +87,20 @@ async function main() {
     return 1;
   }
 
+  // 应用还开着库：先放掉文件锁，否则 Windows 上删临时目录会 EPERM。
+  try {
+    require("../out/main/index.js").closeStore();
+  } catch (e) {
+    /* 没起起来就没有锁 */
+  }
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log("SMOKE(recover) PASSED: 坏库启动照常开窗、挪到备份、界面报告");
   return 0;
 }
 
-require("../main.js");
+// 应用根：electron <脚本> 启动时 getAppPath() 是脚本所在目录，指回项目根。
+process.env.ACUMINATA_APP_ROOT = path.join(__dirname, "..");
+require("../out/main/index.js");
 
 const watchdog = setTimeout(() => {
   console.error("SMOKE(recover) FAILED: timed out after " + TIMEOUT_MS + "ms");

@@ -20,9 +20,9 @@
 const fs = require("fs");
 const path = require("path");
 const { parseHTML } = require("linkedom");
-const { RecordStore } = require("./record-store");
+const { RecordStore } = require("./record-store.ts");
 const { collectPage } = require("../shared/page-collect");
-const { AIQIYI, TVMAO } = require("./annotated-pair.fixture");
+const { AIQIYI, TVMAO } = require("annotated-pair.fixture.ts");
 
 let passed = 0;
 let failed = 0;

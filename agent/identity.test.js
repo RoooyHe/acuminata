@@ -14,7 +14,7 @@ const {
   synopsisPrefix,
   extractKeys,
   mergeableKeys,
-} = require("./identity");
+} = require("identity.ts");
 
 let passed = 0;
 let failed = 0;
@@ -35,13 +35,12 @@ function eq(actual, expected, message) {
   );
 }
 
-const A_TITLE =
-  "《无可替代》高清在线观看 - 国产剧 - 爱奇艺|在线视频网站-海量正版高清视频在线观看";
+const A_TITLE = "《无可替代》高清在线观看 - 国产剧 - 爱奇艺|在线视频网站-海量正版高清视频在线观看";
 const B_TITLE = "无可替代剧情介绍（1-20全集）大结局_电视剧_电视猫";
 const A_DESC =
-  '《无可替代》讲述的是：讲述禀承“这一生绝对不能被别人替代”理念的女白领徐迟，在职场上过关斩将，与公司合伙人叶信之一路携手厮杀，最终成为无可替代之人的故事。 “黑莲花”徐迟与“精狐狸”叶信之互相扶持又相爱相杀！金牌编剧张巍全...';
+  "《无可替代》讲述的是：讲述禀承“这一生绝对不能被别人替代”理念的女白领徐迟，在职场上过关斩将，与公司合伙人叶信之一路携手厮杀，最终成为无可替代之人的故事。 “黑莲花”徐迟与“精狐狸”叶信之互相扶持又相爱相杀！金牌编剧张巍全...";
 const B_DESC =
-  '电视剧无可替代剧情介绍：讲述禀承“这一生绝对不能被别人替代”理念的女白领徐迟，在职场上过关斩将，与公司合伙人叶信之一路携手厮杀，最终成为无可替代之人的故事。 “黑莲花”徐迟与“精狐狸”叶信之互相扶持又相爱相杀！金牌编剧张巍全新都市力作，快节奏爽情节短剧模式，直击当下年轻人痛点，带你职场打怪升级通关！';
+  "电视剧无可替代剧情介绍：讲述禀承“这一生绝对不能被别人替代”理念的女白领徐迟，在职场上过关斩将，与公司合伙人叶信之一路携手厮杀，最终成为无可替代之人的故事。 “黑莲花”徐迟与“精狐狸”叶信之互相扶持又相爱相杀！金牌编剧张巍全新都市力作，快节奏爽情节短剧模式，直击当下年轻人痛点，带你职场打怪升级通关！";
 const A_COVER =
   "https://img.lzipic.com/upload/vod/20261005-1/c0a55b31c915cab3d80e9863f54f2ee0.webp";
 
@@ -53,11 +52,7 @@ function run() {
     console.log("normalizeTitle: 真实配对收敛");
     eq(normalizeTitle(A_TITLE), "无可替代", "A 站标题 → 无可替代");
     eq(normalizeTitle(B_TITLE), "无可替代", "B 站标题 → 无可替代");
-    eq(
-      normalizeTitle(A_TITLE),
-      normalizeTitle(B_TITLE),
-      "两个站点的标题归一后相等",
-    );
+    eq(normalizeTitle(A_TITLE), normalizeTitle(B_TITLE), "两个站点的标题归一后相等");
   }
 
   // ── normalizeTitle：季/集标记必须保留（这是最贵的错误） ──
@@ -68,11 +63,7 @@ function run() {
       "现在就出发第四季",
       "剥掉（加更版），但保留第四季",
     );
-    eq(
-      normalizeTitle("鱿鱼游戏（第二季）"),
-      "鱿鱼游戏（第二季）",
-      "含季标记的括号不剥",
-    );
+    eq(normalizeTitle("鱿鱼游戏（第二季）"), "鱿鱼游戏（第二季）", "含季标记的括号不剥");
     eq(normalizeTitle("鱿鱼游戏 第二季"), "鱿鱼游戏 第二季", "无括号的季标记不剥");
     assert(
       normalizeTitle("鱿鱼游戏（第二季）") !== normalizeTitle("鱿鱼游戏"),
@@ -105,12 +96,12 @@ function run() {
   // ── coverHash ──
   {
     console.log("coverHash");
+    eq(coverHash(A_COVER), "c0a55b31c915cab3d80e9863f54f2ee0", "从真实封面 URL 里取出哈希");
     eq(
-      coverHash(A_COVER),
+      coverHash(A_COVER.toUpperCase().replace("C0A5", "c0a5")),
       "c0a55b31c915cab3d80e9863f54f2ee0",
-      "从真实封面 URL 里取出哈希",
+      "统一小写",
     );
-    eq(coverHash(A_COVER.toUpperCase().replace("C0A5", "c0a5")), "c0a55b31c915cab3d80e9863f54f2ee0", "统一小写");
     eq(coverHash("https://example.com/no-hash.jpg"), "", "没有哈希时返回空");
     eq(coverHash(""), "", "空输入返回空");
   }
@@ -153,10 +144,7 @@ function run() {
       extracted: { cover: A_COVER },
     });
     const mergeable = mergeableKeys(keys);
-    assert(
-      !mergeable.some((k) => k.kind === "title"),
-      "默认阈值下标题不参与合并（避免误合）",
-    );
+    assert(!mergeable.some((k) => k.kind === "title"), "默认阈值下标题不参与合并（避免误合）");
     assert(
       mergeable.some((k) => k.kind === "cover_hash"),
       "封面哈希参与合并",

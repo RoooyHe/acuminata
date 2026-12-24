@@ -1,30 +1,21 @@
-// Loads preload.js outside Electron so tests can read its route table.
-// Throws if preload requires anything other than `electron` — that is exactly
-// the sandbox constraint we want to keep enforced.
+// 路由表现在在 shared/ipc-routes.ts（preload 与测试读同一份）。
+// 这里另外守住沙箱约束：preload 除了 electron 不许 import 别的运行时模块。
 
 const fs = require("fs");
 const path = require("path");
-const vm = require("vm");
+const assert = require("assert");
 
 function loadPreloadRoutes() {
-  const src = fs.readFileSync(path.join(__dirname, "..", "preload.js"), "utf8");
-  const moduleObj = { exports: {} };
-  const sandbox = {
-    module: moduleObj,
-    exports: moduleObj.exports,
-    console,
-    require(id) {
-      if (id === "electron") {
-        return {
-          contextBridge: { exposeInMainWorld() {} },
-          ipcRenderer: { invoke: async () => undefined, on() {} },
-        };
-      }
-      throw new Error(`preload must only require "electron", got "${id}"`);
-    },
-  };
-  vm.runInNewContext(src, sandbox, { filename: "preload.js" });
-  return { routes: moduleObj.exports.ROUTES };
+  const { ROUTES } = require("../shared/ipc-routes.ts");
+  const src = fs.readFileSync(path.join(__dirname, "..", "preload.ts"), "utf8");
+  const imports = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
+  for (const id of imports) {
+    assert.ok(
+      id === "electron" || id.startsWith("./shared/"),
+      `preload 只能 import electron 与 shared/ 里的类型/常量，got "${id}"`,
+    );
+  }
+  return { routes: ROUTES };
 }
 
 module.exports = { loadPreloadRoutes };

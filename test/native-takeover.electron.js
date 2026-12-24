@@ -4,8 +4,8 @@ const http = require("http");
 const path = require("path");
 const { app, BrowserWindow } = require("electron");
 const { createBrowser } = require("../site-page");
-const { loadAdapters } = require("../agent/adapters");
-const { registerMediaScheme, parseProxyUrl } = require("../media-proxy");
+const { loadAdapters } = require("../agent/adapters.ts");
+const { registerMediaScheme, parseProxyUrl } = require("../media-proxy.ts");
 
 const FIXTURES = path.join(__dirname, "fixtures", "media");
 const TIMEOUT_MS = 180000;
@@ -13,6 +13,9 @@ const LATE_PLAYBACK_DELAY_MS = 11000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 registerMediaScheme();
+// 测试是 `electron test/native-takeover.electron.js` 起的：getAppPath() 是 test/，
+// 站点页的预加载脚本（播放门加速 + 自动点按钮）会指空。指回仓库根，播放门场景才和真实应用一致。
+app.setAppPath(path.join(__dirname, ".."));
 // CI and unattended runs can be backgrounded; Chromium must not suspend the fixture's only video.
 app.commandLine.appendSwitch("disable-background-media-suspend");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
@@ -112,14 +115,23 @@ async function checkScenario(sitePage, requests, scenario) {
   expect(after.first.originalVisibility === "hidden", "original remains visible");
   expect(sameRect(before && before.rect, after.first.originalRect), "original layout box changed");
   expect(after.first.native && !after.first.native.error, "native playback failed");
-  expect(after.first.native && !after.first.native.paused && !after.first.native.ended, "native player is not playing");
+  expect(
+    after.first.native && !after.first.native.paused && !after.first.native.ended,
+    "native player is not playing",
+  );
   expect(after.first.native && after.first.native.controls, "native controls are unavailable");
-  expect(after.first.native && after.first.native.visibility === "visible", "native player is hidden");
+  expect(
+    after.first.native && after.first.native.visibility === "visible",
+    "native player is hidden",
+  );
   expect(
     after.first.native && before && after.first.native.muted === before.muted,
     "native muted state differs from the original",
   );
-  expect(sameRect(before && before.rect, after.first.native && after.first.native.rect), "native geometry differs");
+  expect(
+    sameRect(before && before.rect, after.first.native && after.first.native.rect),
+    "native geometry differs",
+  );
   expect(
     after.second.originalTime === after.first.originalTime,
     "original time advanced after takeover",
@@ -130,10 +142,20 @@ async function checkScenario(sitePage, requests, scenario) {
   );
 
   if (scenario.name === "adapter hide+mount") {
-    expect(after.first.native && after.first.native.parentId === "native-mount", "native player did not use the first matching mount fallback");
-    expect(after.first.thirdPartyVisibility === "hidden" && after.first.thirdPartyTooVisibility === "hidden", "adapter hide rule did not hide every matching element");
+    expect(
+      after.first.native && after.first.native.parentId === "native-mount",
+      "native player did not use the first matching mount fallback",
+    );
+    expect(
+      after.first.thirdPartyVisibility === "hidden" &&
+        after.first.thirdPartyTooVisibility === "hidden",
+      "adapter hide rule did not hide every matching element",
+    );
   } else {
-    expect(after.first.native && after.first.native.parentId === "original-parent", "generic fallback did not use the original video parent");
+    expect(
+      after.first.native && after.first.native.parentId === "original-parent",
+      "generic fallback did not use the original video parent",
+    );
     expect(after.first.thirdPartyVisibility !== "hidden", "generic fallback applied custom hiding");
   }
 
@@ -152,7 +174,9 @@ async function checkScenario(sitePage, requests, scenario) {
   if (after.second.native) {
     const proxied = parseProxyUrl(new URL(after.second.native.src));
     expect(
-      proxied && proxied.scope === "app" && proxied.mediaKey &&
+      proxied &&
+        proxied.scope === "app" &&
+        proxied.mediaKey &&
         proxied.upstream === `${scenario.origin}/watch`,
       "native player did not use the original currentSrc through app scope",
     );
@@ -178,7 +202,8 @@ async function readFramePlayerState(contents) {
   for (const frame of frameTree(contents.mainFrame)) {
     if (frame === contents.mainFrame) continue;
     const state = await frame
-      .executeJavaScript(`(() => {
+      .executeJavaScript(
+        `(() => {
         const site = document.querySelector("video");
         const native = document.querySelector("video[data-acuminata-native-player]");
         return {
@@ -193,7 +218,8 @@ async function readFramePlayerState(contents) {
             window.parent && window.parent.MacPlayer ? window.parent.MacPlayer.PlayUrl : null,
           hlsDestroyed: window.hlsDestroyed === true,
         };
-      })()`)
+      })()`,
+      )
       .catch(() => null);
     if (state && state.hasSite) return state;
   }
@@ -240,9 +266,7 @@ async function checkFrameScenario(sitePage, scenario) {
     expect(state.hlsDestroyed, "适配器的 stop 表达式没有执行");
     const proxied = state.nativeSrc ? parseProxyUrl(new URL(state.nativeSrc)) : null;
     expect(
-      proxied &&
-        proxied.scope === "app" &&
-        proxied.upstream === `${scenario.origin}/watch`,
+      proxied && proxied.scope === "app" && proxied.upstream === `${scenario.origin}/watch`,
       "原生播放器没有走 app 作用域的代理拿真实地址: " + state.nativeSrc,
     );
   }
@@ -251,7 +275,7 @@ async function checkFrameScenario(sitePage, scenario) {
 
 /**
  * 站点有播放门（倒计时 + aria-disabled）时：倒计时被跳过、门被替用户点开，
- * 然后照常接管成原生播放器。
+ * 然后照常接管成原生播放器（ADR-0014）。
  */
 async function checkGateScenario(sitePage, scenario) {
   const failures = [];
@@ -284,15 +308,12 @@ async function checkGateScenario(sitePage, scenario) {
     expect(state.sitePaused, "站点播放器没有停下");
     const proxied = state.nativeSrc ? parseProxyUrl(new URL(state.nativeSrc)) : null;
     expect(
-      proxied &&
-        proxied.scope === "app" &&
-        proxied.upstream === `${scenario.origin}/watch`,
+      proxied && proxied.scope === "app" && proxied.upstream === `${scenario.origin}/watch`,
       "原生播放器没有走 app 作用域的代理: " + state.nativeSrc,
     );
   }
   return { failures, state, elapsed };
 }
-
 async function main() {
   await app.whenReady();
   app.on("window-all-closed", () => {});
@@ -311,16 +332,24 @@ async function main() {
       res.end(`<!doctype html>
         <html><head></head>
         <body style="margin: 20px">
-          ${custom ? `<div id="native-mount" class="MacPlayer" style="margin-left: 30px">
-            <div id="original-parent" style="margin-left: 15px">` : `<div id="original-parent">`}
+          ${
+            custom
+              ? `<div id="native-mount" class="MacPlayer" style="margin-left: 30px">
+            <div id="original-parent" style="margin-left: 15px">`
+              : `<div id="original-parent">`
+          }
             <video id="site-player" muted style="width: 480px; height: 270px">
               <source id="site-source" type="application/vnd.apple.mpegurl">
             </video>
           </div>
-          ${custom ? `<div id="third-party" class="dplayer">third-party player</div>
+          ${
+            custom
+              ? `<div id="third-party" class="dplayer">third-party player</div>
             <div id="third-party-too" class="artplayer">second third-party player</div>
           </div>
-          <script>var maccms = {};</script>` : ""}
+          <script>var maccms = {};</script>`
+              : ""
+          }
           <script>
             const sitePlayer = document.getElementById("site-player");
             window.beforeNativeTakeover = null;
@@ -515,17 +544,34 @@ async function main() {
     sitePage.view.setBounds({ x: 0, y: 0, width, height });
   });
 
+  // 能力只由 .ata 包授予：测试里的包按这个形状给。
+  const declared = ({ file, sites, options }) => ({
+    file,
+    format: "ata",
+    sites,
+    capabilities: [{ id: "playerTakeover", options }],
+  });
+
   const scenarios = [
     {
+      // 声明了「播放器接管」但不给选项：通用接管。
       name: "generic fallback",
       path: "/player.html",
-      adapters: [],
+      adapters: [declared({ file: "generic.ata", sites: ["127.0.0.1"] })],
     },
     {
       name: "adapter hide+mount",
       path: "/adapter.html",
       adapters: [
-        ...loadAdapters(),
+        declared({
+          file: "maccms.ata",
+          sites: ["127.0.0.1"],
+          options: {
+            mount: ["#MacPlayer", ".MacPlayer"],
+            hide: [".dplayer", ".artplayer", "#MacPlayer > iframe", ".MacPlayer > iframe"],
+            stop: "dp.hls && dp.hls.destroy()",
+          },
+        }),
         {
           file: "unrelated.json",
           detect: { pageGlobal: "unrelatedplatform" },
@@ -536,11 +582,16 @@ async function main() {
     {
       name: "malformed playback",
       path: "/adapter.html?malformed=1",
-      adapters: [{
-        file: "broken.json",
-        detect: { pageGlobal: "maccms" },
-        playback: { hide: ["["], mount: ".MacPlayer" },
-      }],
+      adapters: [
+        {
+          ...declared({
+            file: "broken.json",
+            sites: ["127.0.0.1"],
+            options: { hide: ["["], mount: ".MacPlayer" },
+          }),
+          detect: { pageGlobal: "maccms" },
+        },
+      ],
     },
   ];
 
@@ -565,9 +616,12 @@ async function main() {
     path: "/iframe-player.html",
     adapters: [
       {
-        file: "maccms.json",
+        ...declared({
+          file: "maccms.ata",
+          sites: ["127.0.0.1"],
+          options: { hide: [".dplayer"], mount: [], stop: "dp.hls && dp.hls.destroy()" },
+        }),
         detect: { pageGlobal: "maccms" },
-        playback: { hide: [".dplayer"], mount: [], stop: "dp.hls && dp.hls.destroy()" },
       },
     ],
   };
@@ -583,7 +637,7 @@ async function main() {
   const gateScenario = {
     name: "play gate",
     path: "/gate-player.html",
-    adapters: [],
+    adapters: [declared({ file: "generic.ata", sites: ["127.0.0.1"] })],
   };
   adapters = gateScenario.adapters;
   warnings = [];
@@ -596,6 +650,69 @@ async function main() {
     );
   }
 
+  // 接管之后视图缩小：原生播放器跟着原播放器（只是藏起来）的布局盒走。
+  adapters = [declared({ file: "generic.ata", sites: ["127.0.0.1"] })];
+  sitePage.open(`${origin}/player.html`);
+  sitePage.view.setBounds({ x: 0, y: 0, width: 1000, height: 700 });
+  const resizeDeadline = Date.now() + 20000;
+  let nativeReady = false;
+  while (!nativeReady && Date.now() < resizeDeadline) {
+    nativeReady = await sitePage.webContents.executeJavaScript(
+      `!!document.querySelector("video[data-acuminata-native-player]")`,
+    );
+    if (!nativeReady) await sleep(100);
+  }
+  sitePage.view.setBounds({ x: 0, y: 0, width: 600, height: 400 });
+  await sleep(800);
+  const resized = await sitePage.webContents.executeJavaScript(`(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+    const n = document.querySelector("video[data-acuminata-native-player]");
+    const o = document.querySelector("video:not([data-acuminata-native-player])");
+    return n && o ? { native: box(n), original: box(o) } : null;
+  })()`);
+  const sameBox = (a, b) =>
+    ["x", "y", "width", "height"].every((key) => Math.abs(a[key] - b[key]) < 1);
+  if (resized && sameBox(resized.native, resized.original) && resized.native.width < 900) {
+    console.log("  ✓ resized view: native player followed the original layout box");
+  } else {
+    failures.push("resized view: native player did not follow: " + JSON.stringify(resized));
+  }
+
+  // 没声明「播放器接管」的站点不接管：原播放器照常播。
+  adapters = [];
+  const undeclaredPlaying = requests.filter((url) => url.startsWith("/playing")).length;
+  sitePage.open(`${origin}/player.html`);
+  let undeclaredNative = false;
+  const undeclaredDeadline = Date.now() + 15000;
+  while (Date.now() < undeclaredDeadline) {
+    undeclaredNative = await sitePage.webContents.executeJavaScript(
+      `!!document.querySelector("video[data-acuminata-native-player]")`,
+    );
+    if (undeclaredNative) break;
+    await sleep(100);
+  }
+  const undeclaredPlayed =
+    requests.filter((url) => url.startsWith("/playing")).length > undeclaredPlaying;
+  if (!undeclaredNative && undeclaredPlayed) {
+    console.log("  ✓ undeclared site: original kept playing, no takeover");
+  } else {
+    failures.push(`undeclared site: native=${undeclaredNative} originalPlayed=${undeclaredPlayed}`);
+  }
+
+  // 「存到本机」不依赖接管：没声明能力时也认得出媒体地址，页面里也不出现原生播放器。
+  const detected = await sitePage.openForMedia(`${origin}/player.html`);
+  const detectedNative = await sitePage.webContents.executeJavaScript(
+    `!!document.querySelector("video[data-acuminata-native-player]")`,
+  );
+  if (detected && detected.src === `${origin}/watch` && !detectedNative) {
+    console.log("  ✓ local copy detection works without a declared takeover");
+  } else {
+    failures.push(
+      "local copy detection without takeover: " + JSON.stringify({ detected, detectedNative }),
+    );
+  }
+
+  adapters = [declared({ file: "generic.ata", sites: ["127.0.0.1"] })];
   const pending = sitePage.openForMedia(`${origin}/player.html?pending-close=1`);
   const pendingContents = sitePage.webContents;
   sitePage.newTab();
@@ -619,7 +736,9 @@ async function main() {
     return 1;
   }
 
-  console.log("NATIVE TAKEOVER TEST PASSED: generic, adapter hide+mount, malformed-selector fallback, iframe + MSE player, and play gate");
+  console.log(
+    "NATIVE TAKEOVER TEST PASSED: generic, adapter hide+mount, malformed-selector fallback, iframe + MSE player, play gate, resize, undeclared site, and local-copy detection",
+  );
   return 0;
 }
 

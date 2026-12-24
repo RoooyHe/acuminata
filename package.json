@@ -7,25 +7,77 @@
     "name": "RoyHe",
     "email": "roooyhe@163.com"
   },
-  "main": "main.js",
+  "main": "out/main/index.js",
   "scripts": {
-    "start": "electron .",
-    "dev": "electron . --dev",
-    "test": "node agent/identity.test.js && node agent/cluster.test.js && node agent/adapter.test.js && node agent/adapters.test.js && node agent/maccms-signature.e2e.test.js && node agent/user-adapter.e2e.test.js && node agent/reparse.e2e.test.js && node agent/rank.test.js && node agent/candidates.e2e.test.js && node agent/record-store.test.js && node agent/broadcast.test.js && node agent/store/settings.test.js && node agent/store/db.test.js && node agent/store/sites.test.js && node agent/store/works.test.js && node agent/store/visits.test.js && node agent/store/candidates.test.js && node agent/store/agent-memory.test.js && node agent/store/recommendations.test.js && node agent/tools.test.js && node agent/providers.test.js && node agent/analysis-pipeline.test.js && node agent/adapter-health.test.js && node agent/works.e2e.test.js && node agent/visit.e2e.test.js && node agent/backfill.e2e.test.js && node test/works-view.test.js && node test/agent-view.test.js && node test/site-match.test.js && node test/site-page-address.test.js && node test/ipc-contract.test.js && node test/store-encapsulation.test.js && node test/ipc-dispatcher.test.js && node test/egress-contract.test.js && node test/media-manifest.test.js && node test/local-copy.test.js && node test/media-proxy-security.test.js",
+    "start": "electron-vite preview",
+    "dev": "electron-vite dev",
+    "test": "vitest run && node agent\\backfill.e2e.test.ts && node agent\\candidates.e2e.test.ts && node agent\\record-store.test.ts && node agent\\reparse.e2e.test.ts && node agent\\visit.e2e.test.ts && node agent\\works.e2e.test.ts && node test\\agent-view.test.js && node test\\egress-contract.test.js && node test\\ipc-contract.test.js && node test\\ipc-dispatcher.test.js && node test\\local-copy.test.js && node test\\video-export.test.js && node test\\media-manifest.test.js && node test\\media-proxy-security.test.js && node test\\site-match.test.js && node test\\site-page-address.test.js && node test\\store-encapsulation.test.js && node test\\works-view.test.js",
     "test:media": "electron test/media-proxy.electron.js",
     "test:takeover": "electron test/native-takeover.electron.js",
     "test:ads": "electron test/site-ads.electron.js",
-    "test:smoke": "electron test/smoke.electron.js && electron test/smoke-recover.electron.js"
+    "test:smoke": "electron-vite build && electron test/smoke.electron.js && electron test/smoke-recover.electron.js",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"**/*.{js,ts,tsx,css,json,md}\"",
+    "format:check": "prettier --check \"**/*.{js,ts,tsx,css,json,md}\"",
+    "dist": "electron-vite build && electron-builder",
+    "dist:dir": "electron-vite build && electron-builder --dir",
+    "test:unit": "vitest run",
+    "test:e2e": "electron-vite build && playwright test",
+    "ui:add": "shadcn@latest add"
   },
   "dependencies": {
+    "@radix-ui/react-label": "^2.1.18",
+    "@radix-ui/react-select": "^2.4.2",
+    "@radix-ui/react-separator": "^1.2.1",
+    "@radix-ui/react-slot": "^1.5.1",
+    "@radix-ui/react-switch": "^1.4.2",
+    "@tanstack/react-query": "^5.108.4",
+    "better-sqlite3": "^13.2.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.5.2",
     "devcert": "^1.2.3",
+    "drizzle-orm": "^0.45.4",
+    "ffmpeg-static": "^5.3.0",
+    "http-proxy-agent": "^9.1.0",
+    "https-proxy-agent": "^9.1.0",
+    "js-yaml": "^5.5.1",
+    "lucide-react": "^1.88.0",
     "mkcert": "^3.2.0",
+    "radix-ui": "^1.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "selfsigned": "^5.5.0",
-    "sql.js": "^1.12.0"
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "drizzle-kit": "^0.31.11",
     "electron": "^42.0.0",
-    "linkedom": "^0.18.13"
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "linkedom": "^0.18.13",
+    "playwright": "^1.65.2",
+    "prettier": "^3.10.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.roooyhe.acuminata",
@@ -36,6 +88,23 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "files": [
+      "out/**/*",
+      "adapters/**/*",
+      "locales/**/*",
+      "drizzle/**/*",
+      "build/icon.png",
+      "plugin-preload.js",
+      "site-preload.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/ffmpeg-static/ffmpeg*"
+    ]
   }
 }

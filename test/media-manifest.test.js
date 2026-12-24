@@ -13,8 +13,8 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { rewriteManifest } = require("../media-manifest");
-const { proxyUrl, parseProxyUrl, SCHEME, SCOPE_APP } = require("../media-proxy");
+const { rewriteManifest } = require("../media-manifest.ts");
+const { proxyUrl, parseProxyUrl, SCHEME, SCOPE_APP } = require("../media-proxy.ts");
 
 const MEDIA_KEY = "manifest-test-key";
 const manifestProxyUrl = (upstream, kind) => proxyUrl(upstream, kind, SCOPE_APP, MEDIA_KEY);
@@ -29,23 +29,14 @@ function countTag(text, tag) {
 function run() {
   console.log("Running media-manifest tests...\n");
 
-  const media = fs.readFileSync(
-    path.join(FIXTURES, "real-media-playlist.m3u8"),
-    "utf8",
-  );
-  const master = fs.readFileSync(
-    path.join(FIXTURES, "real-master-playlist.m3u8"),
-    "utf8",
-  );
+  const media = fs.readFileSync(path.join(FIXTURES, "real-media-playlist.m3u8"), "utf8");
+  const master = fs.readFileSync(path.join(FIXTURES, "real-master-playlist.m3u8"), "utf8");
 
   // 夹具本身：广告块是三处，每处六片。
   assert.strictEqual(countTag(media, "#EXTINF"), 1366, "夹具里的分片数不对");
   assert.strictEqual(countTag(media, "#EXT-X-DISCONTINUITY"), 5, "夹具里的不连续点不对");
   assert.strictEqual(countTag(media, "#EXT-X-KEY"), 3, "夹具里的密钥标记不对");
-  assert.ok(
-    media.includes("/20261119/scO5af3x/10137kb/hls/"),
-    "夹具里没有广告分片的地址",
-  );
+  assert.ok(media.includes("/20261119/scO5af3x/10137kb/hls/"), "夹具里没有广告分片的地址");
   console.log("  ✓ 夹具是真实清单：三处广告块，每处六片");
 
   // 改写：去广告、地址改绝对。
@@ -55,20 +46,12 @@ function run() {
   });
 
   assert.strictEqual(countTag(rewritten, "#EXTINF"), 1348, "广告分片没去掉");
-  assert.ok(
-    !rewritten.includes("/20261119/scO5af3x/10137kb/hls/"),
-    "广告分片的地址还在清单里",
-  );
-  assert.ok(
-    !rewritten.includes("#EXT-X-KEY:METHOD=NONE"),
-    "广告块的密钥标记还在清单里",
-  );
+  assert.ok(!rewritten.includes("/20261119/scO5af3x/10137kb/hls/"), "广告分片的地址还在清单里");
+  assert.ok(!rewritten.includes("#EXT-X-KEY:METHOD=NONE"), "广告块的密钥标记还在清单里");
   console.log("  ✓ 三处广告块（18 片）都去掉了");
 
   // 剩下的每个地址都是绝对地址，且指向代理。
-  const uris = rewritten
-    .split(/\r?\n/)
-    .filter((l) => l && !l.startsWith("#"));
+  const uris = rewritten.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
   assert.strictEqual(uris.length, 1348, "剩下的分片数不对");
   for (const uri of uris) {
     assert.ok(uri.startsWith(PROXY), "分片地址不是绝对地址：" + uri);
@@ -89,9 +72,7 @@ function run() {
     baseUrl: "https://play.modujx17.com/20260928/aiXU3jsO/index.m3u8",
     proxyUrl: manifestProxyUrl,
   });
-  const variant = rewrittenMaster
-    .split(/\r?\n/)
-    .find((l) => l && !l.startsWith("#"));
+  const variant = rewrittenMaster.split(/\r?\n/).find((l) => l && !l.startsWith("#"));
   assert.ok(variant.startsWith(`${PROXY}/playlist/`), "变体地址不是绝对地址");
   const parsedVariant = parseProxyUrl(new URL(variant));
   assert.strictEqual(parsedVariant.mediaKey, MEDIA_KEY);

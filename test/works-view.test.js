@@ -52,15 +52,12 @@ const work = {
 };
 view = buildWorksView({ works: [work], total: 1, site: "all", watchlist: WATCHLIST });
 const row = view.rows[0];
-check(row.score === 7 && row.sourceCount === 2 && row.visitCount === 5, "行带出总分 / 来源数 / 访问数");
 check(
-  row.sites.map((s) => s.label).join(",") === "B站,动漫之家",
-  "站点用监控条目的 label",
+  row.score === 7 && row.sourceCount === 2 && row.visitCount === 5,
+  "行带出总分 / 来源数 / 访问数",
 );
-check(
-  row.sites[0].color === "#00a1d6" && row.sites[1].color === "#e11d48",
-  "站点带上各自颜色",
-);
+check(row.sites.map((s) => s.label).join(",") === "B站,动漫之家", "站点用监控条目的 label");
+check(row.sites[0].color === "#00a1d6" && row.sites[1].color === "#e11d48", "站点带上各自颜色");
 check(row.lastVisitText && row.lastVisitText !== "无访问", "有访问 → 显示格式化时间");
 check(row.hasLocalCopy === false, "没有本地副本 → 行明确为 false");
 check(!view.loadMore, "只有一页 → 没有「加载更多」");
@@ -250,34 +247,25 @@ check(
   merged.map((w) => w.id).join(",") === "a,b" && merged[0].score === 9,
   "已加载的作品行就地替换并按总分重排",
 );
-check(
-  merged.length === 2,
-  "原地更新不会多插一行",
-);
-merged = mergeWorkRow(
-  [rowOf("a", 1, 10, ["bilibili.com"])],
-  rowOf("new", 0, 40, ["dmzj.com"]),
-  { sort: "recent", site: "all", watchlist: WATCHLIST },
-);
-check(
-  merged.map((w) => w.id).join(",") === "new,a",
-  "新作品按最近访问排到前面",
-);
-merged = mergeWorkRow(
-  [rowOf("a", 1, 10, ["bilibili.com"])],
-  rowOf("other", 0, 40, ["dmzj.com"]),
-  { sort: "score", site: "B站", watchlist: WATCHLIST },
-);
+check(merged.length === 2, "原地更新不会多插一行");
+merged = mergeWorkRow([rowOf("a", 1, 10, ["bilibili.com"])], rowOf("new", 0, 40, ["dmzj.com"]), {
+  sort: "recent",
+  site: "all",
+  watchlist: WATCHLIST,
+});
+check(merged.map((w) => w.id).join(",") === "new,a", "新作品按最近访问排到前面");
+merged = mergeWorkRow([rowOf("a", 1, 10, ["bilibili.com"])], rowOf("other", 0, 40, ["dmzj.com"]), {
+  sort: "score",
+  site: "B站",
+  watchlist: WATCHLIST,
+});
 check(merged.length === 1, "新作品不属于当前站点筛选 → 不插入");
 merged = mergeWorkRow(
   [rowOf("a", 9, 10, []), rowOf("b", 8, 20, []), rowOf("c", 7, 30, [])],
   rowOf("d", 10, 40, []),
   { sort: "score", site: "all", watchlist: WATCHLIST, limit: 3 },
 );
-check(
-  merged.map((w) => w.id).join(",") === "d,a,b",
-  "插入后按页大小截断",
-);
+check(merged.map((w) => w.id).join(",") === "d,a,b", "插入后按页大小截断");
 check(
   removeWorkRow([rowOf("a", 1, 1, []), rowOf("b", 2, 2, [])], "a")
     .map((w) => w.id)
@@ -312,8 +300,7 @@ merged = mergeVisitInDetail(openDetail, {
   url: "u2",
 });
 check(
-  merged.changed && merged.detail.visits.length === 2 &&
-    merged.detail.visits[0].id === "v2",
+  merged.changed && merged.detail.visits.length === 2 && merged.detail.visits[0].id === "v2",
   "新访问插进详情并排到最前",
 );
 check(merged.detail.sources.length === 2, "详情来源行随之新增一行");
@@ -325,8 +312,7 @@ merged = mergeVisitInDetail(openDetail, {
   url: "u1b",
 });
 check(
-  merged.changed && merged.detail.visits.length === 1 &&
-    merged.detail.visits[0].url === "u1b",
+  merged.changed && merged.detail.visits.length === 1 && merged.detail.visits[0].url === "u1b",
   "同一条访问回访时就地替换，不新增行",
 );
 merged = mergeVisitInDetail(openDetail, {
@@ -337,8 +323,7 @@ merged = mergeVisitInDetail(openDetail, {
   url: "u1b",
 });
 check(
-  merged.changed && merged.detail.visits.length === 0 &&
-    merged.detail.sources.length === 0,
+  merged.changed && merged.detail.visits.length === 0 && merged.detail.sources.length === 0,
   "访问改归到别的作品 → 从当前详情移出",
 );
 merged = mergeVisitInDetail(openDetail, { id: "vX", workId: "w9", timestamp: 1 });
@@ -365,22 +350,16 @@ unatt = mergeUnattributedRow(
   "未归类",
 );
 check(unatt.records.length === 0, "搜索状态下移出的行同样去掉");
-unatt = mergeUnattributedRow(
-  [],
-  { id: "r2", workId: null, title: "不匹配" },
-  "别的词",
-);
+unatt = mergeUnattributedRow([], { id: "r2", workId: null, title: "不匹配" }, "别的词");
 check(unatt.delta === 0 && unatt.records.length === 0, "搜索不命中的未归属访问不插入");
 
 // --- 浏览器分支：<script> 加载时挂到 window 上 ---
 const sandbox = {};
 vm.createContext(sandbox);
 for (const file of ["utils.js", "works-view.js"]) {
-  vm.runInContext(
-    fs.readFileSync(path.join(__dirname, "..", "shared", file), "utf8"),
-    sandbox,
-    { filename: file },
-  );
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "shared", file), "utf8"), sandbox, {
+    filename: file,
+  });
 }
 check(
   !!sandbox.sharedUtils && typeof sandbox.sharedUtils.formatTime === "function",
@@ -406,8 +385,7 @@ const browserDetail = sandbox.worksView.buildWorkDetailView({
   watchlist: WATCHLIST,
 });
 check(
-  browserDetail.sources.length === 3 &&
-    browserDetail.sources[2].label === "动漫之家",
+  browserDetail.sources.length === 3 && browserDetail.sources[2].label === "动漫之家",
   "浏览器分支能算出同样的来源行",
 );
 

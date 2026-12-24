@@ -7,8 +7,8 @@
 // 一条健康度广播，变成两条。
 
 const assert = require("assert");
-const { RecordStore } = require("./record-store");
-const { toClientMessage } = require("./broadcast");
+const { RecordStore } = require("./record-store.ts");
+const { toClientMessage } = require("broadcast.ts");
 
 function check(cond, msg) {
   assert.ok(cond, msg);
@@ -38,8 +38,7 @@ function check(cond, msg) {
   store.addWatchlist({ domain: "b.example", label: "B", color: "#fff" });
   let msg = messages.filter((m) => m.type === "watchlistUpdated").pop();
   check(
-    Array.isArray(msg && msg.watchlist) &&
-      msg.watchlist.some((w) => w.domain === "b.example"),
+    Array.isArray(msg && msg.watchlist) && msg.watchlist.some((w) => w.domain === "b.example"),
     "新增站点：watchlistUpdated 带 watchlist 数组",
   );
 
@@ -97,10 +96,7 @@ function check(cond, msg) {
   messages.length = 0;
   store.recordVisit(visit(Date.now()));
   check(messages.length === 1 && messages[0].type === "recordAdded", "新访问只发一条广播");
-  check(
-    messages[0].record && messages[0].record.id === "r1",
-    "recordAdded 带 record 对象",
-  );
+  check(messages[0].record && messages[0].record.id === "r1", "recordAdded 带 record 对象");
   check(
     messages[0].health && Array.isArray(messages[0].health.adapters),
     "recordAdded 带健康度快照（不再另推一条）",

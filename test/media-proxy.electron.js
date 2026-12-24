@@ -7,12 +7,11 @@ const {
   registerMediaScheme,
   parseProxyUrl,
   SCOPE_SITE,
-} = require("../media-proxy");
+} = require("../media-proxy.ts");
 
 const FIXTURES = path.join(__dirname, "fixtures", "media");
 const TIMEOUT_MS = 60000;
 const PARTITION = "persist:acuminata-media-test";
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 registerMediaScheme();
 
@@ -95,38 +94,42 @@ async function main() {
     const nested = /^\/(a|b)\/media\/nested\.m3u8$/.exec(req.url);
     if (nested) {
       res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
-      res.end([
-        "#EXTM3U",
-        "#EXT-X-TARGETDURATION:1",
-        '#EXT-X-KEY:METHOD=AES-128,URI="key.key"',
-        "#EXTINF:1,",
-        "segment-0.ts",
-        "#EXT-X-ENDLIST",
-        "",
-      ].join("\n"));
+      res.end(
+        [
+          "#EXTM3U",
+          "#EXT-X-TARGETDURATION:1",
+          '#EXT-X-KEY:METHOD=AES-128,URI="key.key"',
+          "#EXTINF:1,",
+          "segment-0.ts",
+          "#EXT-X-ENDLIST",
+          "",
+        ].join("\n"),
+      );
       return;
     }
     const play = /^\/(a|b)\/media\/play\.m3u8$/.exec(req.url);
     if (play) {
       res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
-      res.end([
-        "#EXTM3U",
-        "#EXT-X-VERSION:3",
-        "#EXT-X-TARGETDURATION:1",
-        "#EXT-X-MEDIA-SEQUENCE:0",
-        "#EXT-X-PLAYLIST-TYPE:VOD",
-        "#EXTINF:1.00000,",
-        "segment-0.ts",
-        "#EXT-X-DISCONTINUITY",
-        "#EXT-X-KEY:METHOD=NONE",
-        "#EXTINF:3.00000,",
-        "ad-0.ts",
-        "#EXT-X-DISCONTINUITY",
-        "#EXTINF:1.00000,",
-        "segment-1.ts",
-        "#EXT-X-ENDLIST",
-        "",
-      ].join("\n"));
+      res.end(
+        [
+          "#EXTM3U",
+          "#EXT-X-VERSION:3",
+          "#EXT-X-TARGETDURATION:1",
+          "#EXT-X-MEDIA-SEQUENCE:0",
+          "#EXT-X-PLAYLIST-TYPE:VOD",
+          "#EXTINF:1.00000,",
+          "segment-0.ts",
+          "#EXT-X-DISCONTINUITY",
+          "#EXT-X-KEY:METHOD=NONE",
+          "#EXTINF:3.00000,",
+          "ad-0.ts",
+          "#EXT-X-DISCONTINUITY",
+          "#EXTINF:1.00000,",
+          "segment-1.ts",
+          "#EXT-X-ENDLIST",
+          "",
+        ].join("\n"),
+      );
       return;
     }
     if (/\/(a|b)\/media\/key\.key$/.test(req.url)) {
@@ -242,26 +245,38 @@ async function main() {
   };
   for (const [name, urls] of Object.entries(parsed)) {
     expect(
-      urls.every((entry) => entry && entry.scope === SCOPE_SITE && entry.mediaKey === `media-key-${name}`),
+      urls.every(
+        (entry) => entry && entry.scope === SCOPE_SITE && entry.mediaKey === `media-key-${name}`,
+      ),
       `${name} nested resources lost scope or media key: ${JSON.stringify(urls)}`,
     );
   }
   expect(parsed.a[0].mediaKey !== parsed.b[0].mediaKey, "the two tabs shared a media key");
   expect(
-    [masterA, masterB, nestedA, nestedB].every((response) => response.status === 200 && response.cors),
+    [masterA, masterB, nestedA, nestedB].every(
+      (response) => response.status === 200 && response.cors,
+    ),
     "a root or nested manifest failed or lost CORS",
   );
   expect(
-    segmentA.status === 206 && segmentB.status === 206 && segmentA.contentRange && segmentB.contentRange,
+    segmentA.status === 206 &&
+      segmentB.status === 206 &&
+      segmentA.contentRange &&
+      segmentB.contentRange,
     "segment Range or Content-Range was not preserved",
   );
   expect(keyA.status === 200 && keyB.status === 200, "a rewritten key request failed");
-  expect(!nestedA.text.includes("ad-0.ts") && !nestedB.text.includes("ad-0.ts"), "nested ad URI survived");
+  expect(
+    !nestedA.text.includes("ad-0.ts") && !nestedB.text.includes("ad-0.ts"),
+    "nested ad URI survived",
+  );
   expect(
     !upstreamRequests.some((request) => /\/(?:a|b)\/media\/ad-0\.ts$/.test(request.path)),
     "native playback requested an ad segment",
   );
-  const nativeSegmentRequests = upstreamRequests.filter((entry) => /\/(?:a|b)\/media\/segment-[01]\.ts$/.test(entry.path));
+  const nativeSegmentRequests = upstreamRequests.filter((entry) =>
+    /\/(?:a|b)\/media\/segment-[01]\.ts$/.test(entry.path),
+  );
   expect(
     nativeSegmentRequests.length > 0 && nativeSegmentRequests.every((entry) => entry.range),
     "a segment request lost Range",
@@ -273,8 +288,17 @@ async function main() {
 
   for (const name of ["a", "b"]) {
     const pageUrl = `${origin}/${name}/player`;
-    for (const resource of ["master.m3u8", "nested.m3u8", "segment-0.ts", "key.key", "play.m3u8", "segment-1.ts"]) {
-      const requests = upstreamRequests.filter((entry) => entry.path === `/${name}/media/${resource}`);
+    for (const resource of [
+      "master.m3u8",
+      "nested.m3u8",
+      "segment-0.ts",
+      "key.key",
+      "play.m3u8",
+      "segment-1.ts",
+    ]) {
+      const requests = upstreamRequests.filter(
+        (entry) => entry.path === `/${name}/media/${resource}`,
+      );
       expect(requests.length > 0, `${name} ${resource} was never requested upstream`);
       expect(
         requests.every((entry) => entry.referer === pageUrl),
@@ -282,7 +306,10 @@ async function main() {
       );
     }
     const roots = upstreamRequests.filter((entry) => entry.path === `/${name}/media/master.m3u8`);
-    expect(roots.every((entry) => entry.range === null), `${name} root manifest forwarded Range`);
+    expect(
+      roots.every((entry) => entry.range === null),
+      `${name} root manifest forwarded Range`,
+    );
   }
 
   const upstreamBeforeClose = upstreamRequests.length;
@@ -302,7 +329,9 @@ async function main() {
     "closing A prevented B's native playback",
   );
   expect(
-    upstreamRequests.filter((entry) => entry.path.startsWith("/b/media/")).every((entry) => entry.referer === `${origin}/b/player`),
+    upstreamRequests
+      .filter((entry) => entry.path.startsWith("/b/media/"))
+      .every((entry) => entry.referer === `${origin}/b/player`),
     "B used a stale or cross-tab Referer after A closed",
   );
 

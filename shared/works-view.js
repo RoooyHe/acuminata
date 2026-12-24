@@ -6,12 +6,12 @@
 
 (function (root, factory) {
   const shared =
-    typeof module === "object" && module.exports
-      ? require("./utils")
-      : root.sharedUtils;
+    typeof module === "object" && module.exports ? require("./utils") : root.sharedUtils;
   const api = factory(shared);
   if (typeof module === "object" && module.exports) module.exports = api;
-  else if (root) root.worksView = api;
+  // 页面侧也挂全局：打包器（electron-vite/Vite）把这些文件当 CJS 处理，
+  // 只走 module.exports 分支的话页面就拿不到 window.worksView（ADR-0018）。
+  if (root) root.worksView = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function (shared) {
   /**
    * 站点的显示名：监控条目上的 label 优先，认不出就用规则本身。
@@ -48,17 +48,14 @@
         label: siteLabel(rule, watchlist),
         color: shared.getDomainColor(rule, watchlist),
       })),
-      lastVisitText: w.lastVisitAt
-        ? shared.formatTime(w.lastVisitAt)
-        : "无访问",
+      lastVisitText: w.lastVisitAt ? shared.formatTime(w.lastVisitAt) : "无访问",
       hasLocalCopy: !!w.hasLocalCopy,
     }));
 
     return {
       rows,
       empty: rows.length === 0,
-      emptyText:
-        site !== "all" ? "该站点下暂无作品" : "还没有归入作品的访问",
+      emptyText: site !== "all" ? "该站点下暂无作品" : "还没有归入作品的访问",
       loadMore:
         rows.length > 0 && rows.length < total
           ? { text: `加载更多 (${rows.length} / ${total})` }
@@ -153,9 +150,7 @@
       const matchesSite =
         !site ||
         site === "all" ||
-        (work.sites || []).some(
-          (rule) => siteLabel(rule, opts.watchlist) === site,
-        );
+        (work.sites || []).some((rule) => siteLabel(rule, opts.watchlist) === site);
       if (!matchesSite) return list;
       list.push(work);
     } else {
@@ -171,9 +166,7 @@
       const bt = recent ? b.score || 0 : b.lastVisitAt || 0;
       return bt - at;
     });
-    return typeof opts.limit === "number" && opts.limit > 0
-      ? list.slice(0, opts.limit)
-      : list;
+    return typeof opts.limit === "number" && opts.limit > 0 ? list.slice(0, opts.limit) : list;
   }
 
   /**
@@ -216,9 +209,7 @@
         s.lastUrl = v.url || "";
       }
     }
-    return Array.from(byKey.values()).sort(
-      (a, b) => b.lastVisitAt - a.lastVisitAt,
-    );
+    return Array.from(byKey.values()).sort((a, b) => b.lastVisitAt - a.lastVisitAt);
   }
 
   /**
@@ -257,8 +248,7 @@
   function mergeUnattributedRow(records, record, query) {
     const list = (records || []).slice();
     const idx = list.findIndex((r) => r.id === record.id);
-    const belongs =
-      record.workId == null && (!query || shared.matchesSearch(record, query));
+    const belongs = record.workId == null && (!query || shared.matchesSearch(record, query));
     if (belongs) {
       if (idx === -1) {
         list.unshift(record);
