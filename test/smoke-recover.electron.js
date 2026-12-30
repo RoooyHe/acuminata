@@ -1,6 +1,6 @@
 // 库文件坏掉时的真实启动（issue #54 AC3）：坏文件挪到一边、空库开工、窗口照常开出来，
 // 而且用户看得见发生了什么。原来的行为是 init() 建表时抛 "file is not a database"，
-// 窗口永远不出现。跑的是真 main.js + 真 preload + 真渲染器。
+// 窗口永远不出现。跑的是真 src/main/index.ts + 真 preload + 真渲染器。
 // Run with: npm run test:smoke（两个 smoke 一起跑）
 
 const fs = require("fs");

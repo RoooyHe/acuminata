@@ -1,5 +1,5 @@
 const assert = require("assert");
-const { normalizeAddress } = require("../site-page");
+const { normalizeAddress } = require("../src/main/browser/index");
 
 assert.strictEqual(normalizeAddress("  example.com/v/42  "), "https://example.com/v/42");
 assert.strictEqual(

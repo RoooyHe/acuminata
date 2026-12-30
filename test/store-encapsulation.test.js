@@ -1,6 +1,6 @@
 // Contract assertion for issue #23/#25: the store's public interface is its real
-// interface. The composition root (main.js) and the IPC layer
-// (agent/ipc-dispatcher.ts) may only call named RecordStore methods — never
+// interface. The composition root (src/main/index.ts) and the IPC layer
+// (src/main/ipc/dispatcher.ts) may only call named RecordStore methods — never
 // private SQL helpers, event emission, or the domain stores behind the facade.
 // This test is what keeps the SQL escape hatch from being reopened.
 
@@ -9,9 +9,14 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const CALLERS = ["main.js", "agent/ipc-dispatcher.ts"];
+const CALLERS = [
+  "src/modules/agent/conversations.ts",
+  "src/modules/agent/approvals.ts",
+  "src/modules/agent/tools/runner.ts",
+  ...fs.globSync("src/main/**/*.{js,ts}", { cwd: ROOT }),
+];
 const PRIVATE =
-  /\bstore\.(?:db|broadcast)\b|\._(?:dbAll|dbGet|dbGetScalar|dbRun|emit|migrate|seedDefaults|markDirty|onDirty|watchers|sweepOrphanWorks|findVisitByPath|siteRules)\b|\bstore\._(?:settings|sites|works|visits|candidates|agent|recommendations)\b/;
+  /\bstore\.(?:db|broadcast|lifecycle|selection|catalog|ranking)\b|\._(?:dbAll|dbGet|dbGetScalar|dbRun|emit|migrate|seedDefaults|markDirty|onDirty|watchers|sweepOrphanWorks|findVisitByPath|siteRules)\b|\bstore\._(?:settings|sites|works|visits|candidates|agent|recommendations|library|bookmarks|downloads|profiles)\b/;
 
 for (const file of CALLERS) {
   const text = fs.readFileSync(path.join(ROOT, file), "utf8");

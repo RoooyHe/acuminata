@@ -1,7 +1,7 @@
 const http = require("http");
 const { app, BrowserWindow } = require("electron");
-const { createBrowser } = require("../site-page");
-const { registerMediaScheme } = require("../media-proxy.ts");
+const { createBrowser } = require("../src/main/browser/index");
+const { registerMediaScheme } = require("../src/main/media/proxy.ts");
 
 // 站点页里的广告：外链就是广告（规则由适配器给）。测试要看到两件事：
 // 1. 外链被藏起来（页面上看不见）；
@@ -17,13 +17,15 @@ async function main() {
   await app.whenReady();
   app.on("window-all-closed", () => {});
 
-  let origin = "";
+  let sentImage = false;
   const requests = [];
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     if (req.url === AD_IMAGE_PATH) {
       // 慢一点地给：广告图要是在 DOM 就绪前就下完了，就测不出「不再下载」这件事。
       setTimeout(() => {
+        if (res.destroyed) return;
+        sentImage = true;
         res.writeHead(200, { "Content-Type": "image/png", "Content-Length": AD_IMAGE.length });
         res.end(AD_IMAGE);
       }, 2000);
@@ -45,7 +47,7 @@ async function main() {
       </body></html>`);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  origin = `http://127.0.0.1:${server.address().port}`;
+  const origin = `http://127.0.0.1:${server.address().port}`;
 
   const hostWindow = new BrowserWindow({
     show: true,
@@ -109,6 +111,7 @@ async function main() {
   expect(state.ownImageLink.endsWith("/none"), "带图的外链没有被藏起来: " + state.ownImageLink);
   expect(state.lateAd.endsWith("/none"), "动态广告未隐藏");
   expect(state.adImageGone, "广告图还在页面上，下载停不下来");
+  expect(!sentImage, "广告图响应发出前未取消请求");
   expect(state.adImageBytes < AD_IMAGE.length / 8, `广告图还是下载了 ${state.adImageBytes} 字节`);
 
   server.close();

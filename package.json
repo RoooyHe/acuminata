@@ -11,11 +11,11 @@
   "scripts": {
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
-    "test": "vitest run && node agent\\backfill.e2e.test.ts && node agent\\candidates.e2e.test.ts && node agent\\record-store.test.ts && node agent\\reparse.e2e.test.ts && node agent\\visit.e2e.test.ts && node agent\\works.e2e.test.ts && node test\\agent-view.test.js && node test\\egress-contract.test.js && node test\\ipc-contract.test.js && node test\\ipc-dispatcher.test.js && node test\\local-copy.test.js && node test\\video-export.test.js && node test\\media-manifest.test.js && node test\\media-proxy-security.test.js && node test\\site-match.test.js && node test\\site-page-address.test.js && node test\\store-encapsulation.test.js && node test\\works-view.test.js",
+    "test": "vitest run && node test/source-boundaries.test.js && node --test --test-concurrency=1 test/browser-kernel.test.js \"test/domain/*.test.js\" && node test/domain/backfill.e2e.test.ts && node test/domain/candidates.e2e.test.ts && node test/domain/record-store.test.ts && node test/domain/reparse.e2e.test.ts && node test/domain/visit.e2e.test.ts && node test/domain/works.e2e.test.ts && node test/agent-view.test.js && node test/egress-contract.test.js && node test/ipc-contract.test.js && node test/ipc-dispatcher.test.js && node test/local-copy.test.js && node test/video-export.test.js && node test/media-manifest.test.js && node test/media-proxy-security.test.js && node test/site-match.test.js && node test/site-page-address.test.js && node test/store-encapsulation.test.js && node test/works-view.test.js",
     "test:media": "electron test/media-proxy.electron.js",
     "test:takeover": "electron test/native-takeover.electron.js",
     "test:ads": "electron test/site-ads.electron.js",
-    "test:smoke": "electron-vite build && electron test/smoke.electron.js && electron test/smoke-recover.electron.js",
+    "test:smoke": "electron-vite build && node test/run-smoke.js",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -23,6 +23,7 @@
     "format": "prettier --write \"**/*.{js,ts,tsx,css,json,md}\"",
     "format:check": "prettier --check \"**/*.{js,ts,tsx,css,json,md}\"",
     "dist": "electron-vite build && electron-builder",
+    "dist:signed": "electron-vite build && electron-builder --win nsis --publish never --config.forceCodeSigning=true",
     "dist:dir": "electron-vite build && electron-builder --dir",
     "test:unit": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
@@ -41,6 +42,7 @@
     "cn": "^0.5.2",
     "devcert": "^1.2.3",
     "drizzle-orm": "^0.45.4",
+    "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0",
     "http-proxy-agent": "^9.1.0",
     "https-proxy-agent": "^9.1.0",
@@ -82,10 +84,12 @@
   "build": {
     "appId": "com.roooyhe.acuminata",
     "productName": "Acuminata",
+    "publish": { "provider": "github", "owner": "RoooyHe", "repo": "acuminata" },
     "win": {
       "target": "nsis"
     },
     "nsis": {
+      "include": "build/installer.nsh",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
@@ -95,8 +99,8 @@
       "locales/**/*",
       "drizzle/**/*",
       "build/icon.png",
-      "plugin-preload.js",
-      "site-preload.js",
+      "src/preload/plugin.js",
+      "src/preload/site.js",
       "package.json"
     ],
     "directories": {

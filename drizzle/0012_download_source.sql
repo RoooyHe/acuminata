@@ -1,0 +1,1 @@
+ALTER TABLE `downloads` ADD `source` text DEFAULT 'unknown' NOT NULL;

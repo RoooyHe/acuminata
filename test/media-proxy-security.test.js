@@ -7,7 +7,7 @@ const {
   proxyUrl,
   SCOPE_APP,
   SCOPE_SITE,
-} = require("../media-proxy.ts");
+} = require("../src/main/media/proxy.ts");
 
 const tests = [];
 

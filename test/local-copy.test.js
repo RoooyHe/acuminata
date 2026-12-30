@@ -3,8 +3,8 @@ const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { saveMediaCopy } = require("../local-copy.ts");
-const { manifestReferences } = require("../media-manifest.ts");
+const { saveMediaCopy } = require("../src/main/media/local-copy.ts");
+const { manifestReferences } = require("../src/main/media/manifest.ts");
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "acuminata-local-copy-"));
 const sourceUrl = "https://cdn.example/root";

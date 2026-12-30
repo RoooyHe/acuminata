@@ -3,13 +3,13 @@
  * Run with: node test/site-match.test.js
  *
  * 这条规则由站点页与测试共用（ADR-0011），因此它只有一份实现
- * （shared/site-match.js）。这里测的是它的边界：
+ * （src/shared/site-match.js）。这里测的是它的边界：
  *   - 域名相同、www. 前缀、子域
  *   - 没登记的站点不归任何站点（因此不产生访问，ADR-0003）
  */
 
 const assert = require("assert");
-const { extractDomain, matchSite } = require("../shared/site-match");
+const { extractDomain, matchSite } = require("../src/shared/site-match");
 
 const WATCHLIST = [
   { domain: "aiqiyi.ai", label: "爱奇艺镜像", color: "#fff" },

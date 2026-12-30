@@ -35,7 +35,7 @@ module.exports = [
   },
   {
     // 注入到站点页里跑的采集/绘制脚本：浏览器环境。
-    files: ["shared/**/*.js", "site-preload.js"],
+    files: ["src/shared/**/*.js", "src/injected/**/*.js", "src/preload/site.js"],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "script",

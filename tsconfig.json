@@ -17,28 +17,19 @@
     "verbatimModuleSyntax": false,
     "types": ["node"],
     "paths": {
-      "@shared/*": ["./shared/*"],
-      "@agent/*": ["./agent/*"]
+      "@shared/*": ["./src/shared/*"],
+      "@modules/*": ["./src/modules/*"]
     },
     "allowImportingTsExtensions": true,
     "noImplicitAny": false,
     "useUnknownInCatchVariables": false
   },
   "include": [
-    "main.js",
-    "site-page.js",
-    "preload.ts",
-    "site-preload.js",
-    "media-proxy.js",
-    "local-copy.ts",
-    "video-export.ts",
-    "shared/**/*",
-    "agent/**/*",
-    "ui/**/*.tsx",
-    "ui/**/*.ts",
+    "src/**/*",
+    "scripts/**/*.ts",
     "electron.vite.config.ts",
     "playwright.config.ts",
     "e2e/**/*.ts"
   ],
-  "exclude": ["node_modules", "out", "extend", "test/fixtures", "**/*.test.ts"]
+  "exclude": ["node_modules", "out", "extend", "test/fixtures"]
 }

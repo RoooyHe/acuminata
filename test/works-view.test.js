@@ -13,7 +13,7 @@ const {
   deriveSources,
   mergeVisitInDetail,
   mergeUnattributedRow,
-} = require("../shared/works-view");
+} = require("../src/shared/works-view");
 
 function check(cond, msg) {
   assert.ok(cond, msg);
@@ -357,7 +357,7 @@ check(unatt.delta === 0 && unatt.records.length === 0, "搜索不命中的未归
 const sandbox = {};
 vm.createContext(sandbox);
 for (const file of ["utils.js", "works-view.js"]) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "shared", file), "utf8"), sandbox, {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "src/shared", file), "utf8"), sandbox, {
     filename: file,
   });
 }

@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const ffmpeg = require("ffmpeg-static");
-const { saveMediaCopy } = require("../local-copy.ts");
-const { videoFilename, exportMp4 } = require("../video-export.ts");
+const { saveMediaCopy } = require("../src/main/media/local-copy.ts");
+const { videoFilename, exportMp4 } = require("../src/main/media/video-export.ts");
 
 async function run() {
   assert.equal(videoFilename(" 桌面演示：第一集 "), "桌面演示：第一集.mp4");

@@ -3,8 +3,11 @@
 // for 未归属访问 and 适配器健康度 — outside Electron, no window involved.
 
 const assert = require("assert");
-const { createIPCDispatcher } = require("../agent/ipc-dispatcher.ts");
-const { RecordStore } = require("../agent/record-store.ts");
+const { createIPCDispatcher } = require("../src/main/ipc/dispatcher.ts");
+const { RecordStore } = require("../src/database/record-store.ts");
+const { createExecuteTool } = require("../src/modules/agent/tools/orchestrator.ts");
+const { getTool } = require("../src/modules/agent/tools/registry.ts");
+const { createAIProviders } = require("../src/modules/agent/providers.ts");
 
 function fakeIpcMain() {
   const handlers = new Map();
@@ -193,7 +196,15 @@ async function runTests() {
     await assert.rejects(browserIpc.invokeFrom({}, channel), /sender/);
   }
   await assert.rejects(browserIpc.invokeFrom(shell, "browser:navigate", ""));
-  await assert.rejects(browserIpc.invokeFrom(shell, "browser:navigate", 42));
+  // The sender check must precede schema validation, even for malformed inputs.
+  await assert.rejects(
+    browserIpc.invokeFrom({}, "browser:navigate", 42),
+    (error) => JSON.parse(error.message).code === "FORBIDDEN",
+  );
+  await assert.rejects(
+    browserIpc.invokeFrom(shell, "browser:navigate", 42),
+    (error) => JSON.parse(error.message).code === "INVALID_ARG",
+  );
   await assert.rejects(browserIpc.invokeFrom(shell, "browser:action", "home"));
   await assert.rejects(browserIpc.invokeFrom(shell, "browser:mode:set", "agent"));
   for (const channel of ["browser:tab:activate", "browser:tab:close"]) {
@@ -249,6 +260,44 @@ async function runTests() {
   assert.ok(!analysisShape.command, "空指令仍走分析流程");
   console.log("  ✓ agent:analyze runs command mode when the user typed an instruction");
 
+  // 真实工具、审批和排序路径，只替换模型的网络传输。
+  store.importCandidates({
+    adapterFile: "sample.json", domain: "example.org", matchedRule: "example.org",
+    groupLabel: "样本站", listName: "最新",
+    entries: [{ title: "山间小路", url: "https://example.org/work/1" }],
+  });
+  const requests = [];
+  const answers = [
+    { tool_calls: [{ id: "generate", function: { name: "generate_recommendations", arguments: "{}" } }] },
+    { content: "等待批准" },
+    { tool_calls: [{ id: "read", function: { name: "get_recommendations", arguments: '{"limit":1}' } }] },
+    { content: "推荐已更新" },
+  ];
+  const recIpc = fakeIpcMain();
+  createIPCDispatcher(recIpc, store, {
+    executeTool: createExecuteTool({
+      getTool, writeStore: store.getAgentWriteStore(), readStore: store.getAgentReadStore(),
+      watchlist: store.getWatchlist(), triggerReflectionOnDelete: () => {},
+    }),
+    providers: createAIProviders(() => ({ provider: "openai" }), async (_, options) => {
+      requests.push(JSON.parse(options.body));
+      return { data: JSON.stringify({ choices: [{ message: answers.shift() }] }) };
+    }),
+  });
+  const request = await recIpc.invoke("agent:analyze", "帮我生成新推荐");
+  assert.strictEqual(request.pendingActions, 1);
+  assert.ok(requests[0].tools.some((t) => t.function.name === "generate_recommendations"));
+  assert.strictEqual(requests[1].messages.at(-2).tool_calls[0].function.name, "generate_recommendations");
+  assert.deepStrictEqual(await recIpc.invoke("recommendations:list"), []);
+  const [generation] = await recIpc.invoke("agent:pending");
+  const generated = await recIpc.invoke("agent:approve", [generation.id]);
+  assert.strictEqual(generated.results[0].result.count, 1);
+  assert.strictEqual(generated.reply, "推荐已更新");
+  const shared = await recIpc.invoke("recommendations:list");
+  assert.strictEqual(shared[0].title, "山间小路");
+  assert.deepStrictEqual(JSON.parse(requests[3].messages.at(-1).content), shared);
+  console.log("  ✓ agent generates only after approval and reads the same recommendations as the panel");
+
   // ── agent:approve：队列里的网关工具批准后仍走网关（授权与审计不被绕过）──
   const gatewayCalls = [];
   const toolCalls = [];
@@ -296,6 +345,32 @@ async function runTests() {
   );
   console.log("  ✓ agent:approve sends gateway tools back through the gateway");
   console.log("  ✓ agent:approve feeds results back and resumes the conversation");
+
+  const offline = fakeIpcMain();
+  let executions = 0;
+  let resumes = 0;
+  createIPCDispatcher(offline, store, {
+    executeTool: () => {
+      executions++;
+      return { ok: true };
+    },
+    providers: {
+      callWithTools: async () => {
+        resumes++;
+        throw new Error("simulated offline provider");
+      },
+    },
+  });
+  store.insertPendingActions(convId, [{ tool: "delete_records", args: { ids: ["example"] } }]);
+  const ids = store.getPendingActions().map((action) => action.id);
+  const first = await offline.invoke("agent:approve", ids);
+  assert.strictEqual(first.reply, null);
+  assert.deepStrictEqual(first.results[0].result, { ok: true });
+  assert.deepStrictEqual(store.getPendingActions(), []);
+  assert.deepStrictEqual(await offline.invoke("agent:approve", ids), { results: [], reply: null });
+  assert.strictEqual(executions, 1);
+  assert.strictEqual(resumes, 1);
+  console.log("  ✓ a failed conversation resume leaves the executed action approved");
 
   console.log("\n✅ All IPC dispatcher tests passed!");
 }

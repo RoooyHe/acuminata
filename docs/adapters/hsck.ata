@@ -19,9 +19,13 @@
     "111.2fck.cc",
     "111.2gck.cc",
     "111.2lck.cc",
+    "111.2ock.cc",
+    "333.2pck.cc",
+    "111.2qck.cc",
+    "444.2qck.cc",
     "111.1vck.cc"
   ],
-  "openDomain": "111.2lck.cc",
+  "openDomain": "444.2qck.cc",
   "capabilities": [
     {
       "id": "rating",

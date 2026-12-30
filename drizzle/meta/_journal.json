@@ -85,6 +85,20 @@
       "when": 1797260228123,
       "tag": "0011_category_page",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798363876190,
+      "tag": "0012_download_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798370917582,
+      "tag": "0013_reading_list",
+      "breakpoints": true
     }
   ]
 }

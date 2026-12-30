@@ -1,10 +1,5 @@
-// Contract assertion for issue #22: the desktop owns both the model provider
-// and the prompt text.
-//
-// "What leaves the machine" is audited in two places, and this test pins both:
-//   - agent/prompts.js        the prompt text sent to the model
-//   - main.js                 the single provider instance that can send it
-
+// Shared AI provider construction. The dedicated MiniMax tag client in
+// src/modules/metadata/tags/minimax.ts uses fetch directly and is outside this factory check.
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
@@ -22,26 +17,33 @@ function walk(dir) {
   });
 }
 
-// 1. One provider instance for the whole repo, in main.js only.
-const scanned = [path.join(ROOT, "main.js"), path.join(ROOT, "preload.ts")].concat(
-  walk(path.join(ROOT, "agent")).filter((p) => p.endsWith(".js") && !p.endsWith(".test.js")),
+// 1. One provider instance for the whole repo, in src/main/index.ts only.
+const scanned = walk(path.join(ROOT, "src")).filter(
+  (p) => /\.[jt]sx?$/.test(p) && !/\.test\.[jt]sx?$/.test(p),
 );
 const providerCallers = scanned
-  .filter((p) => path.basename(p) !== "providers.js")
+  .filter((p) => path.basename(p) !== "providers.ts")
   .filter((p) => read(p).includes("createAIProviders("))
   .map((p) => path.relative(ROOT, p).replace(/\\/g, "/"));
 assert.deepStrictEqual(
   providerCallers,
-  ["main.js"],
-  "exactly one runtime provider instance (main.js) may exist",
+  ["src/main/index.ts"],
+  "exactly one runtime provider instance (src/main/index.ts) may exist",
 );
 
-// 2. Feature-level prompt text is built only in agent/prompts.js; callers pass
-//    the resulting messages to the loop instead of writing role/content inline.
-const dispatcher = read(path.join(ROOT, "agent", "ipc-dispatcher.ts"));
-assert.ok(
-  !/"role"\s*:/.test(dispatcher),
-  "agent/ipc-dispatcher.ts must build model messages via agent/prompts.ts, not inline",
-);
+// Keep prompt text in prompts.ts, including the approval follow-up.
+const callers = [
+  ...fs.globSync("src/main/ipc/*.ts", { cwd: ROOT }),
+  "src/modules/agent/conversations.ts",
+  "src/modules/agent/approvals.ts",
+];
+for (const file of callers) {
+  assert.ok(
+    !/["']?\brole["']?\s*:\s*["'](?:system|user|assistant|tool)["']/.test(
+      read(path.join(ROOT, file)),
+    ),
+    file + " must build model messages via src/modules/agent/prompts.ts",
+  );
+}
 
-console.log("egress-contract: provider and prompts live only in the desktop");
+console.log("egress-contract: shared provider factory and prompt checks passed");

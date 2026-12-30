@@ -13,8 +13,8 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { rewriteManifest } = require("../media-manifest.ts");
-const { proxyUrl, parseProxyUrl, SCHEME, SCOPE_APP } = require("../media-proxy.ts");
+const { rewriteManifest } = require("../src/main/media/manifest.ts");
+const { proxyUrl, parseProxyUrl, SCHEME, SCOPE_APP } = require("../src/main/media/proxy.ts");
 
 const MEDIA_KEY = "manifest-test-key";
 const manifestProxyUrl = (upstream, kind) => proxyUrl(upstream, kind, SCOPE_APP, MEDIA_KEY);

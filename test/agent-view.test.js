@@ -5,7 +5,7 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const { buildAnalysisView } = require("../shared/agent-view");
+const { buildAnalysisView } = require("../src/shared/agent-view");
 
 function check(cond, msg) {
   assert.ok(cond, msg);
@@ -49,7 +49,7 @@ check(view.profileText === "只有文字" && view.tagsHtml === "", "没有关键
 const sandbox = {};
 vm.createContext(sandbox);
 for (const file of ["utils.js", "agent-view.js"]) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "shared", file), "utf8"), sandbox, {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "src/shared", file), "utf8"), sandbox, {
     filename: file,
   });
 }

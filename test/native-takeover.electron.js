@@ -3,9 +3,9 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { app, BrowserWindow } = require("electron");
-const { createBrowser } = require("../site-page");
-const { loadAdapters } = require("../agent/adapters.ts");
-const { registerMediaScheme, parseProxyUrl } = require("../media-proxy.ts");
+const { createBrowser } = require("../src/main/browser/index");
+const { loadAdapters } = require("../src/modules/adapters/loader.ts");
+const { registerMediaScheme, parseProxyUrl } = require("../src/main/media/proxy.ts");
 
 const FIXTURES = path.join(__dirname, "fixtures", "media");
 const TIMEOUT_MS = 180000;

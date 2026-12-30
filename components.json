@@ -5,16 +5,16 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "ui/styles.css",
+    "css": "src/renderer/styles.css",
     "baseColor": "zinc",
     "cssVariables": true,
     "prefix": ""
   },
   "aliases": {
-    "components": "ui/components",
-    "ui": "ui/components/ui",
-    "lib": "ui/lib",
-    "utils": "ui/lib/utils"
+    "components": "src/renderer/components",
+    "ui": "src/renderer/components/ui",
+    "lib": "src/renderer/lib",
+    "utils": "src/renderer/lib/utils"
   },
   "iconLibrary": "lucide"
 }

@@ -7,7 +7,7 @@
 > 广告过滤 / 播放器接管）——格式与能力清单见 `docs/ata.md`（ADR-0016）。
 > 能力只由 `.ata` 包授予。这份文档说的平台适配器不调用能力，它写的 `ads` / `playback` 也不再生效。
 
-> 加载目录、以及在程序启动时接上，是 `agent/adapters.js` 的 `loadAdapters()`；`RecordStore` 启动时读一次，写入路径与站点页采集共用这一份（见下面「实现状态」）。
+> 加载目录、以及在程序启动时接上，是 `src/modules/adapters/loader.ts` 的 `loadAdapters()`；`RecordStore` 启动时读一次，写入路径与站点页采集共用这一份（见下面「实现状态」）。
 
 适配器由**用户**编写，Acuminata 只定义这个格式——除了内置的平台适配器：MacCMS 也是 `adapters/maccms.json` 里的一个普通文件，与用户写的**同一种格式、同一条管道**，没有特权路径（`docs/adr/0006-adapters-by-platform.md`）。
 
@@ -219,7 +219,7 @@ MacCMS 使用平台标准播放器作为挂载点，不声明域名。MacCMS 的
 | `code` 为 `null`                 | **照常记录**，退化为「同站点 + 同路径」的旧身份（`RecordStore.recordVisit` 的同组同路径去重）。历史一条不少 |
 | 适配器整体失效（连续多日零命中） | 在 UI 上报「适配器可能已失效」。**静默失效是用户编写适配器模式的头号故障**                                  |
 
-今天 `agent/record-store.js` 的写入路径（`recordVisit`）在闸门不匹配时 `return { action: "drop" }` —— 那对「过滤器」是对的，对「解析器」是静默丢历史。必须改。
+今天 `src/database/record-store.ts` 的写入路径（`recordVisit`）在闸门不匹配时 `return { action: "drop" }` —— 那对「过滤器」是对的，对「解析器」是静默丢历史。必须改。
 
 ## 重跑
 
@@ -247,9 +247,9 @@ MacCMS 使用平台标准播放器作为挂载点，不声明域名。MacCMS 的
 
 ## 实现状态
 
-这个格式由 `agent/adapter.js`（解析 + 组合）、`agent/adapters.js`（加载）、
-`shared/page-collect.js`（detect / collect，要 DOM 的那一半）读，
-`agent/adapter.test.js` 用真实抓下来的页面夹具验证。
+这个格式由 `src/modules/adapters/parser.ts`（解析 + 组合）、`src/modules/adapters/loader.ts`（加载）、
+`src/injected/collect.js`（detect / collect，要 DOM 的那一半）读，
+`test/domain/adapter.test.js` 用真实抓下来的页面夹具验证。
 
 | 已读                                                                                                                                                                                                 | 未读（写了但没人读，别用）                                       |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -258,22 +258,22 @@ MacCMS 使用平台标准播放器作为挂载点，不声明域名。MacCMS 的
 `loadAdapters()` 能读一个或多个目录（内置 + 用户，后一个覆盖前一个的同名文件，没有特权路径），
 `RecordStore` 启动时读一次，交给两处：
 
-- **写入路径**（`agent/cluster.js` 的 `identityKeysFor`）：认平台 → `parse` → 作品身份键
-- **站点页**（`site-page.js`）：拿它去页面上 `collect`
+- **写入路径**（`src/modules/works/cluster.ts` 的 `identityKeysFor`）：认平台 → `parse` → 作品身份键
+- **站点页**（`src/main/browser/index.js`）：拿它去页面上 `collect`
 
-detect 与 collect 要 DOM，所以住在 `shared/page-collect.js`：站点页用
+detect 与 collect 要 DOM，所以住在 `src/injected/collect.js`：站点页用
 `webContents.executeJavaScript` 把 `collectPage` 整段注入页面，桌面端测试用**同一个函数**
 跑真实页面夹具。**认平台由桌面端决定**（`detectBySignature`）。站点页回传页面签名
 （`pageSignature`）与各适配器 collect 抽到的字段（`pageFields`），判定只有一处。
 
-用户适配器已接上：`main.js` 启动时把用户数据目录的 `adapters/` 追加进加载目录（#28）；
+用户适配器已接上：`src/main/index.ts` 启动时把用户数据目录的 `adapters/` 追加进加载目录（#28）；
 适配器健康度按**适配器**记（不是站点）——一个适配器连续多次没解析出**身份字段**，
 或平台签名被改掉后 `detect` 落空，连续丢弃达到阈值就标为**疑似失效**，不静默（ADR-0003、0006）。
 采集字段落库（`records.pageSignature` / `records.pageFields`）与「重新解析历史」是 #27。
 `list` 列表页由 #30 接上：`collectListEntries`（本页采集同一个函数）在隐藏
-`BrowserWindow` 里跑，条目落进 `candidates` 表（`agent/store/candidates.js`），
+`BrowserWindow` 里跑，条目落进 `candidates` 表（`src/database/candidates.ts`），
 存的是**原始字段**；与 `recommendations` 分表；列表页本身在写入路径上被丢弃
 （`isListPageUrl`），不记录为访问、也不产生作品身份。排序把候选变成推荐是 #31。
 页面级 `collect` 与列表条目 `collect` 的规则完全一样，只是作用域不同。
-`playback` 由站点页的原生接管读取（`shared/native-player.js`）。适配器健康度会显示播放规则告警，
+`playback` 由站点页的原生接管读取（`src/injected/native-player.js`）。适配器健康度会显示播放规则告警，
 但不会因此增加命中或丢弃计数。

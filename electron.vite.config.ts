@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import type { Plugin } from "vite";
 
 /**
- * shared/*.js 是双模文件：Node 侧 `module.exports`，页面侧挂全局。
+ * src/shared/*.js 是双模文件：Node 侧 `module.exports`，页面侧挂全局。
  * 构建时 Rollup 的 CJS 互操作能处理；**dev 时 Vite 按 ESM 原样发给浏览器**，
  * 没有 module 就没有任何导出，`import x from "../shared/utils"` 直接报
  * "does not provide an export named 'default'"——渲染层白屏。
@@ -25,27 +25,26 @@ function dualModeShared(): Plugin {
 
 /**
  * 三段构建：main / preload / renderer（docs/adr/0018-modern-toolchain.md）。
- * 目录暂不重排——在原位接线，diff 小（ADR-0018 的「不做」里写了）。
  */
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
     build: {
       outDir: "out/main",
-      rollupOptions: { input: { index: "main.js" } },
+      rollupOptions: { input: { index: "src/main/index.ts" } },
     },
   },
   preload: {
     plugins: [externalizeDepsPlugin()],
     build: {
       outDir: "out/preload",
-      rollupOptions: { input: { index: "preload.ts" } },
+      rollupOptions: { input: { index: "src/preload/index.ts" } },
     },
   },
   renderer: {
-    // 渲染层在 ui/：它用 ../shared/*.js 的双模文件（Node 侧 require，页面侧全局）。
-    // root = ui：产物落在 out/renderer/index.html（main.js 按这个路径找）。
-    root: "ui",
+    // 渲染层在 src/renderer/：它用 ../shared/*.js 的双模文件（Node 侧 require，页面侧全局）。
+    // root = src/renderer：产物落在 out/renderer/index.html（src/main/index.ts 按这个路径找）。
+    root: "src/renderer",
     plugins: [dualModeShared(), react(), tailwindcss()],
     build: {
       // outDir 相对项目根（不是 renderer 的 root）——写相对路径会落到项目外面去。

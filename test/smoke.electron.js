@@ -1,4 +1,4 @@
-// Electron smoke test — boots the REAL app (main.js) with the REAL preload and
+// Electron smoke test — boots the REAL app (src/main/index.ts) with the REAL preload and
 // the REAL renderer page, against a throwaway database, and asserts:
 //   1. window.electronAPI exists and every route is callable
 //   2. every invoke channel round-trips (a handler is actually registered)
@@ -11,6 +11,8 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const { app, BrowserWindow, Menu } = require("electron");
+// Keep the fixture rendering when another desktop window covers the test.
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 const { loadPreloadRoutes } = require("./preload-routes");
 
 const SEED_TITLE = "SMOKE 预置访问 α";
@@ -56,14 +58,14 @@ fs.writeFileSync(
   "utf8",
 );
 // 媒体代理的 scheme 要在 app ready 之前登记（Chromium 的规矩）。
-// 冒烟测试是在 ready 之后才 require main.js 的，所以这里先登记一次；
-// main.js 里那次是第二次，登记函数认得出来，直接跳过。
-require("../media-proxy.ts").registerMediaScheme();
+// 冒烟测试是在 ready 之后才 require src/main/index.ts 的，所以这里先登记一次；
+// src/main/index.ts 里那次是第二次，登记函数认得出来，直接跳过。
+require("../src/main/media/proxy.ts").registerMediaScheme();
 
 const routes = loadPreloadRoutes().routes;
 
 async function seedDatabase() {
-  const { RecordStore } = require("../agent/record-store.ts");
+  const { RecordStore } = require("../src/database/record-store.ts");
   const store = new RecordStore(dbPath);
   await store.init();
   store.addWatchlist({ domain: "tvmao.com", label: "电视猫", color: "#fff" });
@@ -273,7 +275,7 @@ function startSiteServer() {
  * 站点页通路：界面上的「打开来源」→ 应用内站点页 → 采集 → 落库。
  *
  * 站点页开的是**真页面**（本机 HTTP 伺服），采集因此跑的是页面上真实的
- * collectPage——站点页注入页面与测试使用的是同一个函数（shared/page-collect.js）。
+ * collectPage——站点页注入页面与测试使用的是同一个函数（src/injected/collect.js）。
  * 库里多出来的那条访问、它归到的作品、界面上的作品行与统计，都是这条通路的产物。
  */
 function activeBrowserTab(state) {
@@ -666,7 +668,13 @@ function pageProbe(invokeRoutes) {
     out.worksRowHtml = (document.querySelector("#worksContainer [data-work-id]") || {}).outerHTML || "";
     out.ambiguousText = (document.getElementById("ambiguousWorks") || {}).textContent || "";
 
-    // 候选单独一面：真实渲染器把候选池画出来，而不是与推荐共用一个空面板。
+    // 从候选池生成推荐后，应直接看到结果。反馈后只保留状态，助理提供返回入口。
+    document.querySelector('[data-target="candidates"]').click();
+    await sleep(50);
+    if (!document.querySelector("#candidates.active #recommendationsContainer") ||
+        document.querySelector("#ai-agent #recommendationsContainer")) throw new Error("Unexpected recommendation panel");
+    document.getElementById("btnCandidatePool").click();
+    await sleep(50);
     const candRendered = () => {
       const c = document.getElementById("candidatesContainer");
       return !!c && c.textContent.includes(${JSON.stringify(SEED_CANDIDATE_TITLE)});
@@ -675,6 +683,22 @@ function pageProbe(invokeRoutes) {
     out.candidatesText =
       (document.getElementById("candidatesContainer") || {}).textContent || "";
 
+    document.getElementById("btnCandidatesRank").click();
+    const recommended = () => Array.from(document.querySelectorAll("#candidates #recommendationsContainer .data-item"))
+      .find(row => row.textContent.includes(${JSON.stringify(SEED_CANDIDATE_TITLE)}));
+    const recDeadline = Date.now() + 5000;
+    while (!recommended()?.querySelector('[data-action="rec-reject"]:enabled') && Date.now() < recDeadline) await sleep(50);
+    recommended().querySelector('[data-action="rec-reject"]').click();
+    while (!recommended()?.textContent.includes("已拒绝") && Date.now() < recDeadline) await sleep(50);
+    if (!recommended()?.textContent.includes("已拒绝") || recommended().querySelector('[data-action="rec-accept"]'))
+      throw new Error("Recommendation feedback did not refresh");
+    document.getElementById("btnCandidatePool").click();
+    document.querySelector('[data-target="ai-agent"]').click();
+    await sleep(50);
+    Array.from(document.querySelectorAll("#ai-agent button")).find(b => b.textContent === "查看推荐").click();
+    await sleep(50);
+    if (!document.querySelector("#candidates.active #recommendationsContainer") || !recommended())
+      throw new Error("Assistant did not open the shared recommendations");
     document.getElementById("btnCatalogToggle").click();
     const catalogRendered = () => document.getElementById("catalogContainer")?.textContent.includes(${JSON.stringify(SEED_CANDIDATE_TITLE)});
     const catalogDeadline = Date.now() + 5000;
@@ -686,7 +710,7 @@ function pageProbe(invokeRoutes) {
     };
     while (!edited() && Date.now() < catalogDeadline) await sleep(50);
     out.catalogRendered = !!catalogRendered() && edited();
-    document.getElementById("btnCatalogToggle").click();
+    document.getElementById("btnCandidatePool").click();
     document.querySelector('[data-target="center"]').click();
     const centerDeadline = Date.now()+5000;
     const centerBrowse=()=>Array.from(document.querySelectorAll("#center button")).find(b=>b.textContent.includes("浏览作品库"));
@@ -855,7 +879,7 @@ async function main() {
       addressFocus: document.activeElement === document.getElementById("browserAddress"),
       agentHidden: document.getElementById("agentWorkspace").hidden,
       stripChildren: Array.from(document.getElementById("browserTabStrip").children).map((el) => el.id),
-      logoLoaded: document.getElementById("browserLogo").complete && document.getElementById("browserLogo").naturalWidth > 0,
+      logoLoaded: document.querySelector("#browserTabSearch #browserLogo")?.complete && document.getElementById("browserLogo").naturalWidth > 0,
       tabListRole: document.getElementById("browserTabs").getAttribute("role"),
       chromeHeight: document.getElementById("browserChrome").getBoundingClientRect().height,
       stripHeight: document.getElementById("browserTabStrip").getBoundingClientRect().height,
@@ -910,6 +934,25 @@ async function main() {
   const seededHistoryProbe = await probeGlobalHistory(win, null);
   try {
     probe = await win.webContents.executeJavaScript(pageProbe(invokeRoutes));
+    // 路由遍历会主动打开隐私窗口。先验证分区和桥接范围，再恢复单窗口场景。
+    const privateWindow = BrowserWindow.getAllWindows().find(
+      (candidate) => candidate !== win && candidate.webContents.getURL().includes("?private"),
+    );
+    if (!privateWindow || privateWindow.webContents.session.isPersistent()) {
+      throw new Error("private route did not create an in-memory window");
+    }
+    await waitForAppReady(privateWindow);
+    if (
+      !(await privateWindow.webContents.executeJavaScript(
+        'typeof window.electronAPI.getBrowserState === "function" && !window.electronAPI.getRecords',
+      ))
+    )
+      throw new Error("unexpected private window API");
+    await new Promise((resolve) => {
+      privateWindow.once("closed", resolve);
+      privateWindow.close();
+    });
+    win.focus();
   } catch (e) {
     console.error("PROBE ERROR", e.message);
     console.error("CONSOLE ERRORS", JSON.stringify(consoleErrors.slice(0, 6)));
@@ -1213,6 +1256,7 @@ async function main() {
   await tabBContents.executeJavaScript(`window.__tabMarker = "B"`);
   // 合成输入事件要落在**有焦点**的视图上：视图没焦点时 Chromium 直接把事件丢了
   // （表现为右键菜单一次都不弹的偶发失败）。等页面自己承认拿到焦点再点。
+  win.focus();
   tabBContents.focus();
   const focusDeadline = Date.now() + 5000;
   while (Date.now() < focusDeadline) {
@@ -1220,6 +1264,7 @@ async function main() {
       `document.hasFocus() && document.visibilityState === "visible"`,
     );
     if (ready) break;
+    win.focus();
     tabBContents.focus();
     await sleep(100);
   }
@@ -1229,7 +1274,6 @@ async function main() {
     contextMenus.push(this);
   };
   let contextLink = { href: popupUrl };
-  let contextItem = null;
   let contextState = null;
   try {
     // 合成右键偶尔不触发：没弹出菜单就再来一次（最多三次）。
@@ -1242,10 +1286,10 @@ async function main() {
     await sleep(250);
     await rightClickAt(tabBContents, "body");
     await sleep(250);
-    contextItem =
+    const contextItem =
       contextMenus[0] &&
       contextMenus[0].items.find(
-        (item) => item.label === "Open in new tab" && item.visible !== false,
+        (item) => item.label === "在新标签页中打开链接" && item.visible !== false,
       );
     if (contextItem) {
       contextItem.click();
@@ -1509,6 +1553,29 @@ async function main() {
     repeatedCloseState.tabs.length === 1 &&
     repeatedCloseState.activeTabId === lastCloseState.activeTabId;
 
+  // 不接入 Playwright 调试器，验证后台页能实际释放，并保留按网址恢复的占位标签。
+  const idleUrl = site.url.replace(SITE_PATH, "/popup");
+  await win.webContents.executeJavaScript(
+    `window.electronAPI.navigateBrowser(${JSON.stringify(idleUrl)})`,
+  );
+  await waitForBrowserState(win, (state) =>
+    state.tabs.some((tab) => tab.url === idleUrl && !tab.isLoading),
+  );
+  await win.webContents.executeJavaScript("window.electronAPI.newBrowserTab()");
+  await win.webContents.executeJavaScript(
+    `window.electronAPI.browserTabCommand(${lastCloseState.activeTabId}, { type: "sleep" })`,
+  );
+  const sleeping = await win.webContents.executeJavaScript("window.electronAPI.getBrowserState()");
+  if (
+    !sleeping.tabs[0].sleeping ||
+    sleeping.tabs[0].url !== idleUrl ||
+    sleeping.tabs[0].id === lastCloseState.activeTabId
+  )
+    throw new Error("后台标签未休眠");
+  await win.webContents.executeJavaScript(
+    `window.electronAPI.closeBrowserTab(${sleeping.tabs[0].id})`,
+  );
+
   // 评分之后的动作（.ata 的 afterRate）：打完分回到上一页。
   await openSitePageAndWait(win, site.url.replace(SITE_PATH, "/v/46"));
   await openSitePageAndWait(win, site.url.replace(SITE_PATH, "/v/47"));
@@ -1560,6 +1627,10 @@ async function main() {
     await window.electronAPI.switchProfile(created.id);
     const state = await window.electronAPI.getBrowserState();
     out.switched = state.tabs.length === 1 && state.tabs[0].url === "";
+    if ((await window.electronAPI.getDownloads()).length ||
+        (await window.electronAPI.getBookmarks()).length ||
+        (await window.electronAPI.getRecords()).length) throw new Error("Profile 数据未隔离");
+    await window.electronAPI.switchProfile("default");
     // 导出记录应指向临时库里的成品。复用时不应重复写入。
     out.downloads = await window.electronAPI.getDownloads();
     return out;
@@ -1622,7 +1693,7 @@ async function main() {
       activeBrowserTab(startupBrowser.state).url === "" &&
       activeBrowserTab(startupBrowser.state).id === startupBrowser.state.activeTabId &&
       JSON.stringify(startupBrowser.stripChildren) ===
-        JSON.stringify(["browserLogo", "browserTabs", "browserNewTab"]) &&
+        JSON.stringify(["browserTabSearch", "browserTabs", "browserNewTab"]) &&
       startupBrowser.logoLoaded &&
       startupBrowser.tabListRole === "tablist" &&
       startupBrowser.chromeHeight === 116 &&
@@ -2008,7 +2079,8 @@ async function main() {
   );
   expect(
     contextMenuProbe.menuCount === 1 &&
-      JSON.stringify(contextMenuProbe.labels) === JSON.stringify(["Open in new tab"]) &&
+      JSON.stringify(contextMenuProbe.labels) ===
+        JSON.stringify(["在新标签页中打开链接", "在右侧分屏打开链接"]) &&
       contextMenuProbe.state &&
       contextMenuProbe.state.activeTabId === tabBId &&
       contextMenuProbe.newTabId > 0 &&
@@ -2073,14 +2145,8 @@ async function main() {
     return 1;
   }
 
-  // 按正常窗口关闭路径清理各个视图，然后释放临时数据库文件。
-  win.close();
-  try {
-    require("../out/main/index.js").closeStore();
-  } catch (e) {
-    /* 没起起来就没有锁 */
-  }
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  // app.quit() 先关闭视图，再由应用在 will-quit 释放数据库锁。
+  app.once("quit", () => fs.rmSync(tmpDir, { recursive: true, force: true }));
   console.log(
     `SMOKE PASSED: ${invokeRoutes.length} channels round-tripped, renderer painted seeded data, rating ${probe.ratedRecord.rating}★ recorded on visit ${probe.ratedRecord.id}`,
   );

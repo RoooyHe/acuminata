@@ -7,7 +7,7 @@ const {
   registerMediaScheme,
   parseProxyUrl,
   SCOPE_SITE,
-} = require("../media-proxy.ts");
+} = require("../src/main/media/proxy.ts");
 
 const FIXTURES = path.join(__dirname, "fixtures", "media");
 const TIMEOUT_MS = 60000;

@@ -4,7 +4,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
-import nativePlayer from "../shared/native-player.js";
+import nativePlayer from "../src/injected/native-player.js";
 
 const ROOT = path.join(__dirname, "..");
 
@@ -170,6 +170,7 @@ test("普通浏览、Profile 隔离、视频包接管与停用", async () => {
     await committed(`${origin}/popup`);
     await win.locator("#browserForward").click();
     await committed(`${origin}/second`);
+    await win.getByRole("button", { name: "网页工具", exact: true }).click();
     await win.locator("#browserHistory").click();
     await expect(
       win.locator("#browser-history").getByText(`${origin}/plain`, { exact: true }),

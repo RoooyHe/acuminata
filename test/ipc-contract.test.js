@@ -3,7 +3,8 @@
 // handwritten lists; this test is what keeps them from drifting apart.
 
 const assert = require("assert");
-const { createIPCDispatcher } = require("../agent/ipc-dispatcher.ts");
+const { createIPCDispatcher } = require("../src/main/ipc/dispatcher.ts");
+assert.strictEqual(createIPCDispatcher, require("../src/main/ipc/register.ts").createIPCDispatcher);
 const { loadPreloadRoutes } = require("./preload-routes");
 
 // Compare two channel lists; returns the two one-sided differences.
@@ -30,21 +31,28 @@ function assertChannelsConsistent(exposed, registered) {
 // ── Real lists ───────────────────────────────────────────────────────────────
 
 const { routes } = loadPreloadRoutes();
+for (const key of ["name", "channel"]) {
+  assert.strictEqual(
+    new Set(routes.map((route) => route[key])).size,
+    routes.length,
+    "duplicate IPC " + key,
+  );
+}
 const exposedInvokeChannels = routes.filter((r) => r.invoke).map((r) => r.channel);
 
 const registeredChannels = [];
-// Fake ipcMain: records whatever the real dispatcher registers. Fake store only
-// needs the one method the factory calls eagerly.
-createIPCDispatcher(
-  { handle: (channel) => registeredChannels.push(channel) },
-  { getAgentReadStore: () => ({}) },
-  {},
-);
+// Fake ipcMain: records whatever the real dispatcher registers. Registration must not perform database reads.
+createIPCDispatcher({ handle: (channel) => registeredChannels.push(channel) }, {}, {});
 
 assert.deepStrictEqual(
   channelDiff(exposedInvokeChannels, registeredChannels),
   { exposedNotRegistered: [], registeredNotExposed: [] },
   "preload route table and dispatcher handlers must match",
+);
+assert.strictEqual(
+  new Set(registeredChannels).size,
+  registeredChannels.length,
+  "duplicate IPC handler",
 );
 assert.ok(registeredChannels.length > 0, "dispatcher registered no handlers");
 assert.ok(
